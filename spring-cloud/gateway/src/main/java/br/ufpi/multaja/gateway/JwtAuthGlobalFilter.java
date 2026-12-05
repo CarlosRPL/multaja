@@ -8,6 +8,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Locale;
 import javax.crypto.SecretKey;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
@@ -27,9 +29,15 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     static final String HDR_ROLE = "X-User-Role";
     private static final String INTERNAL_PREFIX = "x-user-";
 
+    private static final Logger log = LoggerFactory.getLogger(JwtAuthGlobalFilter.class);
+    private static final String DEFAULT_DEMO_SECRET = "multaja-dev-secret-change-me-0123456789abcdef";
+
     private final SecretKey key;
 
     public JwtAuthGlobalFilter(@Value("${app.jwt.secret}") String secret) {
+        if (DEFAULT_DEMO_SECRET.equals(secret)) {
+            log.warn("Using the default demo JWT secret - set JWT_SECRET for any non-demo deployment");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)); // >= 32 bytes or fail fast
     }
 
