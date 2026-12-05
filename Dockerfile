@@ -31,3 +31,8 @@ FROM runtime-base AS usuario-service
 COPY --from=build /workspace/microservices/usuario-service/build/libs/app.jar app.jar
 EXPOSE 8081
 ENTRYPOINT ["java", "-jar", "app.jar"]
+
+FROM runtime-base AS notificacao-service
+COPY --from=build /workspace/microservices/notificacao-service/build/libs/app.jar app.jar
+EXPOSE 8082
+ENTRYPOINT ["java", "-jar", "app.jar"]

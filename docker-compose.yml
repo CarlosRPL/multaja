@@ -24,6 +24,21 @@ services:
       retries: 12
       start_period: 5s
 
+  notificacao-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: notificacao
+      POSTGRES_USER: notificacao
+      POSTGRES_PASSWORD: notificacao
+      TZ: America/Fortaleza
+    volumes: [ "notificacao-data:/var/lib/postgresql/data" ]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
   # ---------------- infrastructure ----------------
   eureka-server:
     <<: *spring
@@ -51,6 +66,19 @@ services:
       retries: 20
       start_period: 30s
 
+  notificacao-service:
+    <<: *spring
+    build: { context: ., target: notificacao-service }
+    depends_on:
+      notificacao-db: { condition: service_healthy }
+      eureka-server: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8082/actuator/health || exit 1"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 30s
+
   gateway:
     <<: *spring
     build: { context: ., target: gateway }
@@ -58,6 +86,7 @@ services:
     depends_on:
       eureka-server: { condition: service_healthy }
       usuario-service: { condition: service_healthy }
+      notificacao-service: { condition: service_healthy }
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8080/actuator/health || exit 1"]
       interval: 5s
@@ -67,3 +96,4 @@ services:
 
 volumes:
   usuario-data: {}
+  notificacao-data: {}
