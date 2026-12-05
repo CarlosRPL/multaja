@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpServer;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Date;
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.http.HttpMethod;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -55,10 +58,14 @@ class JwtAuthGlobalFilterTest {
 
     @AfterAll static void stop() { ECHO.stop(0); }
 
+    @LocalServerPort int port;
     @Autowired WebTestClient client;
     WebTestClient c;
 
     @BeforeEach void setUp() { c = client.mutate().responseTimeout(Duration.ofSeconds(30)).build(); }
+
+    /** Full URI sent verbatim: a String template would re-encode "%" and mask percent-encoded dot segments. */
+    URI raw(String path) { return URI.create("http://localhost:" + port + path); }
 
     static String token(String sub, String perfil, long ttlMs) {
         return Jwts.builder().subject(sub).claim("perfil", perfil).claim("nome", "João")
@@ -121,5 +128,32 @@ class JwtAuthGlobalFilterTest {
     @Test void unmatchedProtectedPath_isDeniedByDefault() {
         c.get().uri("/api/notificacoes").header("Authorization", "Bearer " + token("1", "ADMIN", 60_000))
                 .exchange().expectStatus().isForbidden();
+    }
+
+    @Test void nonCanonicalPaths_areRejected400_evenWithValidAdminToken() {
+        String admin = "Bearer " + token("1", "ADMIN", 60_000);
+        for (String path : new String[] {
+                "/api/unidades/../internal/unidades/1", "/api/unidades/%2e%2e/internal/unidades/1",
+                "/api/unidades/%2E%2E/internal/unidades/1", "/api/unidades/./1", "/api/unidades//1",
+                "/api/unidades;x=1/1", "/api/unidades%2f..%2finternal", "/api/unidades%5c1", "/api/unidades/.."}) {
+            c.get().uri(raw(path)).header("Authorization", admin).exchange().expectStatus().isBadRequest();
+            c.get().uri(raw(path)).exchange().expectStatus().isBadRequest();   // no token: still rejected before auth
+        }
+    }
+
+    @Test void nonCanonicalPath_onPublicRoute_isRejected400() {
+        c.post().uri(raw("/api/auth/../auth/login")).bodyValue("{}").exchange().expectStatus().isBadRequest();
+    }
+
+    @Test void internalPaths_areDeniedByDefaultViaGateway() {
+        // /internal/** is never public and never in the role table: no role may reach it (also if a route ever matched it)
+        for (String perfil : new String[] {"ADMIN", "PROPRIETARIO"}) {
+            assertThat(AccessRules.allowed(HttpMethod.GET, "/internal/unidades/1", perfil)).isFalse();
+        }
+        assertThat(AccessRules.isPublic(HttpMethod.GET, "/internal/unidades/1")).isFalse();
+        // and through the gateway: no token => 401, admin => no access either (no route => 404, never 200)
+        c.get().uri("/internal/unidades/1").exchange().expectStatus().isNotFound();
+        c.get().uri("/internal/unidades/1").header("Authorization", "Bearer " + token("1", "ADMIN", 60_000))
+                .exchange().expectStatus().isNotFound();
     }
 }

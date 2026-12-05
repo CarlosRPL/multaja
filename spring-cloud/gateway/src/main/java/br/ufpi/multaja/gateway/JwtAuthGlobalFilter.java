@@ -6,6 +6,7 @@ import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Locale;
 import javax.crypto.SecretKey;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -40,12 +41,18 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         ServerWebExchange clean = exchange.mutate().request(r -> r.headers(h ->
                 h.keySet().removeIf(k -> k.toLowerCase().startsWith(INTERNAL_PREFIX)))).build();
 
-        // 2) public routes pass through (still stripped)
+        // 2) reject non-canonical paths BEFORE any rule check: the role table and the Path predicate match the literal
+        //    string, while the downstream service (Tomcat) may normalize it to a different target (public or protected)
+        if (isNonCanonical(request.getPath().value())) {
+            return error(exchange, HttpStatus.BAD_REQUEST, "Caminho inválido.");
+        }
+
+        // 3) public routes pass through (still stripped)
         if (AccessRules.isPublic(request.getMethod(), request.getPath().value())) {
             return chain.filter(clean);
         }
 
-        // 3) token check
+        // 4) token check
         String auth = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
             return error(exchange, HttpStatus.UNAUTHORIZED, "Token de autenticação ausente.");
@@ -62,17 +69,25 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             return error(exchange, HttpStatus.UNAUTHORIZED, "Token inválido ou expirado.");
         }
 
-        // 4) role table
+        // 5) role table
         if (!AccessRules.allowed(request.getMethod(), request.getPath().value(), perfil)) {
             return error(exchange, HttpStatus.FORBIDDEN, "Acesso negado para o seu perfil.");
         }
 
-        // 5) inject identity from the validated token and forward the MUTATED exchange
+        // 6) inject identity from the validated token and forward the MUTATED exchange
         ServerWebExchange authed = clean.mutate().request(r -> r.headers(h -> {
             h.set(HDR_ID, userId);
             h.set(HDR_ROLE, perfil);
         })).build();
         return chain.filter(authed);
+    }
+
+    /** True if the raw (still percent-encoded) path has dot segments, empty segments, path params or encoded separators. */
+    static boolean isNonCanonical(String rawPath) {
+        String p = rawPath.toLowerCase(Locale.ROOT);
+        return p.contains("..") || p.contains("/./") || p.endsWith("/.") || p.contains("//")
+                || p.contains(";") || p.contains("\\")
+                || p.contains("%2e") || p.contains("%2f") || p.contains("%5c");
     }
 
     private static Mono<Void> error(ServerWebExchange ex, HttpStatus status, String msg) {
@@ -81,7 +96,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         res.getHeaders().setContentType(MediaType.APPLICATION_JSON);
         String body = "{\"timestamp\":\"" + Instant.now() + "\",\"status\":" + status.value()
                 + ",\"error\":\"" + status.getReasonPhrase() + "\",\"message\":\"" + msg
-                + "\",\"path\":\"" + ex.getRequest().getPath().value().replace("\"", "") + "\"}";
+                + "\",\"path\":\"" + ex.getRequest().getPath().value().replaceAll("[\"\\\\\\p{Cntrl}]", "") + "\"}";
         DataBuffer buf = res.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
         return res.writeWith(Mono.just(buf));
     }
