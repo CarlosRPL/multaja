@@ -6,6 +6,7 @@ import br.ufpi.multaja.api.usuario.UsuarioDto;
 import br.ufpi.multaja.usuario.entity.Usuario;
 import br.ufpi.multaja.usuario.repository.UsuarioRepository;
 import br.ufpi.multaja.util.InvalidCredentialsException;
+import br.ufpi.multaja.util.NotFoundException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -32,5 +33,11 @@ public class AuthService {
         }
         return new LoginResponse(jwt.gerarToken(user),
                 new UsuarioDto(user.getId(), user.getNome(), user.getEmail(), user.getPerfil()));
+    }
+
+    public UsuarioDto me(Long userId) {
+        Usuario user = repository.findById(userId)
+                .orElseThrow(() -> new NotFoundException("Usuário não encontrado."));
+        return new UsuarioDto(user.getId(), user.getNome(), user.getEmail(), user.getPerfil());
     }
 }
