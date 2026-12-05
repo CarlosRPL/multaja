@@ -6,7 +6,14 @@ export function loadSession() {
     const raw = localStorage.getItem(KEY)
     if (!raw) return null
     const s = JSON.parse(raw)
-    if (s && typeof s.token === 'string' && s.usuario && s.usuario.perfil) return s
+    if (
+      s &&
+      typeof s.token === 'string' &&
+      s.usuario &&
+      (s.usuario.perfil === 'ADMIN' || s.usuario.perfil === 'PROPRIETARIO')
+    ) {
+      return s
+    }
   } catch {
     /* corrupt => logged out */
   }
