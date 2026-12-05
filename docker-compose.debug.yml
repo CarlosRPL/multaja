@@ -1,0 +1,16 @@
+# DEVELOPMENT ONLY - bypasses the gateway; never use for the demo.
+# Publishes service and database ports on the loopback interface for local debugging:
+#   docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
+services:
+  usuario-service:
+    ports: [ "127.0.0.1:8081:8081" ]
+  notificacao-service:
+    ports: [ "127.0.0.1:8082:8082" ]
+  contestacao-service:
+    ports: [ "127.0.0.1:8083:8083" ]
+  usuario-db:
+    ports: [ "127.0.0.1:5433:5432" ]
+  notificacao-db:
+    ports: [ "127.0.0.1:5434:5432" ]
+  contestacao-db:
+    ports: [ "127.0.0.1:5435:5432" ]
