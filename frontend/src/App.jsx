@@ -1,6 +1,8 @@
-import { Navigate, Route, Routes } from 'react-router'
+import { Route, Routes } from 'react-router'
+import { AuthProvider } from './auth/AuthContext.jsx'
 import Login from './pages/Login.jsx'
 import { homeFor, loadSession } from './lib/session.js'
+import { Navigate } from 'react-router'
 
 function AreaPlaceholder({ title }) {
   return (
@@ -17,11 +19,13 @@ function RedirectHome() {
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/admin/*" element={<AreaPlaceholder title="Área do Administrador" />} />
-      <Route path="/proprietario/*" element={<AreaPlaceholder title="Minhas notificações" />} />
-      <Route path="*" element={<RedirectHome />} />
-    </Routes>
+    <AuthProvider>
+      <Routes>
+        <Route path="/login" element={<Login />} />
+        <Route path="/admin/*" element={<AreaPlaceholder title="Área do Administrador" />} />
+        <Route path="/proprietario/*" element={<AreaPlaceholder title="Minhas notificações" />} />
+        <Route path="*" element={<RedirectHome />} />
+      </Routes>
+    </AuthProvider>
   )
 }

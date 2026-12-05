@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import Alert from '../components/Alert.jsx'
 import Button from '../components/Button.jsx'
 import TextField from '../components/TextField.jsx'
 import { ApiError, login } from '../lib/api.js'
-import { homeFor, saveSession } from '../lib/session.js'
+import { useAuth } from '../auth/AuthContext.jsx'
+import { homeFor } from '../lib/session.js'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -31,7 +32,9 @@ function messageFor(err) {
 }
 
 export default function Login() {
-  const navigate = useNavigate()
+  const { session, signIn } = useAuth()
+  const location = useLocation()
+  const [showExpired, setShowExpired] = useState(Boolean(location.state?.expired))
   const emailRef = useRef(null)
   const senhaRef = useRef(null)
   const [email, setEmail] = useState('')
@@ -44,6 +47,7 @@ export default function Login() {
     e.preventDefault()
     if (submitting) return
     setAlertMessage(null)
+    setShowExpired(false)
 
     const trimmedEmail = email.trim()
     const errors = validate(trimmedEmail, senha)
@@ -60,8 +64,7 @@ export default function Login() {
     setSubmitting(true)
     try {
       const { token, usuario } = await login(trimmedEmail, senha)
-      saveSession({ token, usuario })
-      navigate(homeFor(usuario.perfil), { replace: true })
+      signIn({ token, usuario })
     } catch (err) {
       setAlertMessage(messageFor(err))
       setSubmitting(false)
@@ -73,11 +76,18 @@ export default function Login() {
     }
   }
 
+  if (session) return <Navigate to={homeFor(session.usuario.perfil)} replace />
+
   return (
     <main className="flex min-h-screen justify-center pt-16 sm:items-center sm:pt-0">
       <div className="h-fit w-[calc(100%-32px)] max-w-[400px] rounded-lg border border-line bg-panel p-6 shadow-sm">
         <h1 className="text-[28px] leading-[1.2] font-semibold">MultaJá</h1>
         <p className="text-ink-muted">Acesse sua conta para continuar</p>
+        {showExpired ? (
+          <Alert variant="info" className="mt-4">
+            Sua sessão expirou. Entre novamente.
+          </Alert>
+        ) : null}
         {alertMessage ? <Alert className="mt-4">{alertMessage}</Alert> : null}
         <form onSubmit={handleSubmit} noValidate className="mt-6">
           <TextField
