@@ -1,0 +1,55 @@
+package br.ufpi.multaja.gateway;
+
+import java.util.List;
+import java.util.Set;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.server.PathContainer;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
+
+/**
+ * Ordered method+path -> allowed roles table. First match wins. No match = deny (403).
+ * Phases 2-3: append rows to PROTECTED (more specific rows first); a routed path with no row is denied for every role.
+ */
+public final class AccessRules {
+
+    public static final String ADMIN = "ADMIN";
+    public static final String PROPRIETARIO = "PROPRIETARIO";
+
+    public record Rule(HttpMethod method, PathPattern pattern, Set<String> roles) {
+        boolean matches(HttpMethod m, PathContainer path) {
+            return (method == null || method.equals(m)) && pattern.matches(path);
+        }
+    }
+
+    private static final PathPatternParser P = PathPatternParser.defaultInstance;
+
+    private static Rule rule(HttpMethod m, String pattern, String... roles) {
+        return new Rule(m, P.parse(pattern), Set.of(roles));
+    }
+
+    /** Public (no token needed). */
+    private static final List<Rule> PUBLIC = List.of(
+            rule(HttpMethod.POST, "/api/auth/login"));
+
+    /** Phase-1 table; Phases 2-3 append rows here (more specific rows first). */
+    private static final List<Rule> PROTECTED = List.of(
+            rule(HttpMethod.GET, "/api/auth/me", ADMIN, PROPRIETARIO),
+            rule(null, "/api/unidades/**", ADMIN)
+            // Phase 2/3 e.g.: rule(POST, "/api/notificacoes", ADMIN), rule(GET, "/api/notificacoes/**", ADMIN, PROPRIETARIO) ...
+    );
+
+    public static boolean isPublic(HttpMethod m, String rawPath) {
+        PathContainer path = PathContainer.parsePath(rawPath);
+        return PUBLIC.stream().anyMatch(r -> r.matches(m, path));
+    }
+
+    /** @return true if role may call m+path */
+    public static boolean allowed(HttpMethod m, String rawPath, String role) {
+        PathContainer path = PathContainer.parsePath(rawPath);
+        return PROTECTED.stream().filter(r -> r.matches(m, path)).findFirst()
+                .map(r -> r.roles().contains(role)).orElse(false);
+    }
+
+    private AccessRules() {}
+}

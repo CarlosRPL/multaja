@@ -1,0 +1,91 @@
+package br.ufpi.multaja.gateway;
+
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import javax.crypto.SecretKey;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cloud.gateway.filter.GatewayFilterChain;
+import org.springframework.cloud.gateway.filter.GlobalFilter;
+import org.springframework.core.Ordered;
+import org.springframework.core.io.buffer.DataBuffer;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.stereotype.Component;
+import org.springframework.web.server.ServerWebExchange;
+import reactor.core.publisher.Mono;
+
+@Component
+public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
+
+    static final String HDR_ID = "X-User-Id";
+    static final String HDR_ROLE = "X-User-Role";
+    private static final String INTERNAL_PREFIX = "x-user-";
+
+    private final SecretKey key;
+
+    public JwtAuthGlobalFilter(@Value("${app.jwt.secret}") String secret) {
+        this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8)); // >= 32 bytes or fail fast
+    }
+
+    @Override
+    public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        var request = exchange.getRequest();
+
+        // 1) ALWAYS strip any client-supplied identity headers (public and protected routes alike)
+        ServerWebExchange clean = exchange.mutate().request(r -> r.headers(h ->
+                h.keySet().removeIf(k -> k.toLowerCase().startsWith(INTERNAL_PREFIX)))).build();
+
+        // 2) public routes pass through (still stripped)
+        if (AccessRules.isPublic(request.getMethod(), request.getPath().value())) {
+            return chain.filter(clean);
+        }
+
+        // 3) token check
+        String auth = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
+        if (auth == null || !auth.regionMatches(true, 0, "Bearer ", 0, 7)) {
+            return error(exchange, HttpStatus.UNAUTHORIZED, "Token de autenticação ausente.");
+        }
+        Claims claims;
+        try {
+            claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(auth.substring(7).trim()).getPayload();
+        } catch (JwtException | IllegalArgumentException e) {   // expired, tampered, malformed
+            return error(exchange, HttpStatus.UNAUTHORIZED, "Token inválido ou expirado.");
+        }
+        String userId = claims.getSubject();
+        String perfil = claims.get("perfil", String.class);
+        if (userId == null || perfil == null) {
+            return error(exchange, HttpStatus.UNAUTHORIZED, "Token inválido ou expirado.");
+        }
+
+        // 4) role table
+        if (!AccessRules.allowed(request.getMethod(), request.getPath().value(), perfil)) {
+            return error(exchange, HttpStatus.FORBIDDEN, "Acesso negado para o seu perfil.");
+        }
+
+        // 5) inject identity from the validated token and forward the MUTATED exchange
+        ServerWebExchange authed = clean.mutate().request(r -> r.headers(h -> {
+            h.set(HDR_ID, userId);
+            h.set(HDR_ROLE, perfil);
+        })).build();
+        return chain.filter(authed);
+    }
+
+    private static Mono<Void> error(ServerWebExchange ex, HttpStatus status, String msg) {
+        var res = ex.getResponse();
+        res.setStatusCode(status);
+        res.getHeaders().setContentType(MediaType.APPLICATION_JSON);
+        String body = "{\"timestamp\":\"" + Instant.now() + "\",\"status\":" + status.value()
+                + ",\"error\":\"" + status.getReasonPhrase() + "\",\"message\":\"" + msg
+                + "\",\"path\":\"" + ex.getRequest().getPath().value().replace("\"", "") + "\"}";
+        DataBuffer buf = res.bufferFactory().wrap(body.getBytes(StandardCharsets.UTF_8));
+        return res.writeWith(Mono.just(buf));
+    }
+
+    @Override
+    public int getOrder() { return Ordered.HIGHEST_PRECEDENCE; }
+}

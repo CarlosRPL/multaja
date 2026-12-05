@@ -66,6 +66,13 @@ class JwtAuthGlobalFilterTest {
                 .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8))).compact();
     }
 
+    /** Flip a character in the middle of the signature (the last char only carries padding bits). */
+    static String tamper(String jwt) {
+        int i = jwt.lastIndexOf('.') + 10;
+        char c = jwt.charAt(i);
+        return jwt.substring(0, i) + (c == 'A' ? 'B' : 'A') + jwt.substring(i + 1);
+    }
+
     @Test void noToken_is401_withJsonBody() {
         c.get().uri("/api/auth/me").exchange().expectStatus().isUnauthorized()
                 .expectHeader().contentTypeCompatibleWith("application/json")
@@ -74,7 +81,7 @@ class JwtAuthGlobalFilterTest {
 
     @Test void tamperedAndExpiredAndGarbage_are401() {
         String good = token("2", "PROPRIETARIO", 60_000);
-        c.get().uri("/api/auth/me").header("Authorization", "Bearer " + good + "x").exchange().expectStatus().isUnauthorized();
+        c.get().uri("/api/auth/me").header("Authorization", "Bearer " + tamper(good)).exchange().expectStatus().isUnauthorized();
         c.get().uri("/api/auth/me").header("Authorization", "Bearer " + token("2", "PROPRIETARIO", -60_000)).exchange().expectStatus().isUnauthorized();
         c.get().uri("/api/auth/me").header("Authorization", "Bearer not.a.jwt").exchange().expectStatus().isUnauthorized();
         c.get().uri("/api/auth/me").header("Authorization", "Basic abc").exchange().expectStatus().isUnauthorized();
