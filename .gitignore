@@ -1,0 +1,14 @@
+# Materiais de referência (slides e especificações)
+*.pdf
+*.docx
+
+# Build / IDE
+.gradle/
+build/
+out/
+.idea/
+*.iml
+.vscode/
+node_modules/
+dist/
+.env
