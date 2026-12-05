@@ -12,3 +12,6 @@ out/
 node_modules/
 dist/
 .env
+.gsd/
+.planning/milestone.lock
+.planning/state.json
