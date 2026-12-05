@@ -4,6 +4,9 @@ FROM eclipse-temurin:17-jdk-noble AS build
 WORKDIR /workspace
 COPY gradlew settings.gradle build.gradle gradle.properties ./
 COPY gradle gradle
+COPY api api
+COPY util util
+COPY microservices microservices
 COPY spring-cloud spring-cloud
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew bootJar -x test --no-daemon
@@ -22,4 +25,9 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 FROM runtime-base AS gateway
 COPY --from=build /workspace/spring-cloud/gateway/build/libs/app.jar app.jar
 EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]
+
+FROM runtime-base AS usuario-service
+COPY --from=build /workspace/microservices/usuario-service/build/libs/app.jar app.jar
+EXPOSE 8081
 ENTRYPOINT ["java", "-jar", "app.jar"]

@@ -1,0 +1,3 @@
+spring.datasource.url: jdbc:postgresql://usuario-db:5432/usuario
+
+eureka.client.service-url.defaultZone: http://eureka-server:8761/eureka

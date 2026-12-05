@@ -1,0 +1,9 @@
+plugins { id 'java-library' }
+
+dependencies {
+    api project(':api')
+    // services bring starter-web at runtime; NEVER add :util to the gateway
+    compileOnly 'org.springframework:spring-web'
+    compileOnly 'org.springframework:spring-webmvc'
+    compileOnly 'jakarta.servlet:jakarta.servlet-api'
+}

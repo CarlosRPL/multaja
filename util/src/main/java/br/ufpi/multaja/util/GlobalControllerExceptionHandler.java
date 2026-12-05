@@ -1,0 +1,31 @@
+package br.ufpi.multaja.util;
+
+import jakarta.servlet.http.HttpServletRequest;
+import java.time.Instant;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+/** Maps domain/validation exceptions to the HttpErrorInfo JSON body. Never leaks stack traces or class names. */
+@RestControllerAdvice
+public class GlobalControllerExceptionHandler {
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<HttpErrorInfo> invalidCredentials(InvalidCredentialsException ex, HttpServletRequest request) {
+        return build(HttpStatus.UNAUTHORIZED, ex.getMessage(), request);
+    }
+
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    public ResponseEntity<HttpErrorInfo> badRequest(Exception ex, HttpServletRequest request) {
+        return build(HttpStatus.BAD_REQUEST, "Requisição inválida.", request);
+    }
+
+    private static ResponseEntity<HttpErrorInfo> build(HttpStatus status, String message, HttpServletRequest request) {
+        HttpErrorInfo body = new HttpErrorInfo(Instant.now(), status.value(), status.getReasonPhrase(),
+                message, request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
+}

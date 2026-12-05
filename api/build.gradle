@@ -1,0 +1,6 @@
+plugins { id 'java-library' }
+
+dependencies {
+    // annotation-level only: the gateway-safe contracts module has no servlet/MVC classes
+    compileOnly 'jakarta.validation:jakarta.validation-api'
+}
