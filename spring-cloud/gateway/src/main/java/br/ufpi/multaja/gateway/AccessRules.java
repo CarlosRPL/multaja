@@ -9,6 +9,9 @@ import org.springframework.web.util.pattern.PathPatternParser;
 
 /**
  * Ordered method+path -> allowed roles table. First match wins. No match = deny (403).
+ * Default-deny also covers everything outside /api/ (notably /internal/**, which services expose without any
+ * identity check): it is neither public nor in PROTECTED, so no role may reach it through the gateway. Never add a
+ * PUBLIC/PROTECTED row (or a gateway route) for /internal/**.
  * Phases 2-3: append rows to PROTECTED (more specific rows first); a routed path with no row is denied for every role.
  */
 public final class AccessRules {
