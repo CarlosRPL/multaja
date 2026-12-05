@@ -1,0 +1,7 @@
+plugins { id 'org.gradle.toolchains.foojay-resolver-convention' version '1.0.0' }
+
+rootProject.name = 'multaja'
+
+// Gradle 9 rejects includes of missing directories: later plans append :api, :util and :microservices:*
+include ':spring-cloud:gateway'
+include ':spring-cloud:eureka-server'

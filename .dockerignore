@@ -1,0 +1,11 @@
+**/build/
+**/.gradle/
+.git/
+.planning/
+frontend/
+*.pdf
+*.docx
+*.md
+**/node_modules/
+**/dist/
+.env

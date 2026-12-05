@@ -1,0 +1,16 @@
+plugins { id 'org.springframework.boot' }
+
+bootJar { archiveFileName = 'app.jar' }
+
+dependencies {
+    // NOTE: deliberately NO dependency on the :api / :util modules: they must never put servlet classes on this classpath
+    implementation 'org.springframework.cloud:spring-cloud-starter-gateway-server-webflux'
+    implementation 'org.springframework.cloud:spring-cloud-starter-netflix-eureka-client'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    implementation 'io.jsonwebtoken:jjwt-api:0.13.0'
+    runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.13.0'
+    runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.13.0'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+}

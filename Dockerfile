@@ -1,0 +1,25 @@
+# syntax=docker/dockerfile:1
+# ---------- shared builder: compiles every module once ----------
+FROM eclipse-temurin:17-jdk-noble AS build
+WORKDIR /workspace
+COPY gradlew settings.gradle build.gradle gradle.properties ./
+COPY gradle gradle
+COPY spring-cloud spring-cloud
+RUN --mount=type=cache,target=/root/.gradle \
+    ./gradlew bootJar -x test --no-daemon
+
+# ---------- shared runtime base ----------
+FROM eclipse-temurin:17-jre-noble AS runtime-base
+ENV TZ=America/Fortaleza \
+    JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=70 -XX:+UseSerialGC -Duser.timezone=America/Fortaleza"
+WORKDIR /app
+
+FROM runtime-base AS eureka-server
+COPY --from=build /workspace/spring-cloud/eureka-server/build/libs/app.jar app.jar
+EXPOSE 8761
+ENTRYPOINT ["java", "-jar", "app.jar"]
+
+FROM runtime-base AS gateway
+COPY --from=build /workspace/spring-cloud/gateway/build/libs/app.jar app.jar
+EXPOSE 8080
+ENTRYPOINT ["java", "-jar", "app.jar"]

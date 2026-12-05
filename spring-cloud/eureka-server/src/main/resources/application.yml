@@ -1,0 +1,19 @@
+server.port: 8761
+spring.application.name: eureka-server
+
+eureka:
+  instance:
+    hostname: eureka-server
+  client:
+    register-with-eureka: false
+    fetch-registry: false
+  # demo settings (NOT production values): fast eviction so a stopped service disappears quickly
+  server:
+    enable-self-preservation: false
+    eviction-interval-timer-in-ms: 5000
+    response-cache-update-interval-ms: 3000
+    wait-time-in-ms-when-sync-empty: 0
+
+management:
+  endpoints.web.exposure.include: health
+  endpoint.health.show-details: never
