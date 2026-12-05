@@ -13,7 +13,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-/** Issues HS256 tokens; the gateway verifies them with the same secret and claim names (sub, perfil). */
+/** Issues HS256 tokens (algorithm pinned; the gateway rejects anything else) and requires exp; the gateway verifies them with the same secret and claim names (sub, perfil). */
 @Service
 public class JwtService {
     private static final Logger log = LoggerFactory.getLogger(JwtService.class);
@@ -38,7 +38,7 @@ public class JwtService {
                 .claim("nome", u.getNome())
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plus(ttl)))
-                .signWith(key)
+                .signWith(key, Jwts.SIG.HS256)   // explicit: the default would be HS384/HS512 for a 48/64+ byte secret
                 .compact();
     }
 }

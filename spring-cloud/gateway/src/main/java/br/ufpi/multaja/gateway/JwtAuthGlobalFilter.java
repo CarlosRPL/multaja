@@ -2,6 +2,7 @@ package br.ufpi.multaja.gateway;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jws;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
@@ -67,7 +68,12 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         }
         Claims claims;
         try {
-            claims = Jwts.parser().verifyWith(key).build().parseSignedClaims(auth.substring(7).trim()).getPayload();
+            Jws<Claims> jws = Jwts.parser().verifyWith(key).build().parseSignedClaims(auth.substring(7).trim());
+            // pin the algorithm (jjwt would also accept HS384/HS512 for a longer key) and require an expiry
+            if (!"HS256".equals(jws.getHeader().getAlgorithm()) || jws.getPayload().getExpiration() == null) {
+                return error(exchange, HttpStatus.UNAUTHORIZED, "Token inválido ou expirado.");
+            }
+            claims = jws.getPayload();
         } catch (JwtException | IllegalArgumentException e) {   // expired, tampered, malformed
             return error(exchange, HttpStatus.UNAUTHORIZED, "Token inválido ou expirado.");
         }

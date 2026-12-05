@@ -70,7 +70,7 @@ class JwtAuthGlobalFilterTest {
     static String token(String sub, String perfil, long ttlMs) {
         return Jwts.builder().subject(sub).claim("perfil", perfil).claim("nome", "João")
                 .expiration(new Date(System.currentTimeMillis() + ttlMs))
-                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8))).compact();
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)), Jwts.SIG.HS256).compact();
     }
 
     /** Flip a character in the middle of the signature (the last char only carries padding bits). */
@@ -155,5 +155,15 @@ class JwtAuthGlobalFilterTest {
         c.get().uri("/internal/unidades/1").exchange().expectStatus().isNotFound();
         c.get().uri("/internal/unidades/1").header("Authorization", "Bearer " + token("1", "ADMIN", 60_000))
                 .exchange().expectStatus().isNotFound();
+    }
+
+    @Test void validSignatureButWrongAlgorithmOrNoExp_are401() {
+        var k = Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8));
+        // 48-byte secret + default signWith(key) => HS384: validly signed, but not the pinned algorithm
+        String hs384 = Jwts.builder().subject("1").claim("perfil", "ADMIN")
+                .expiration(new Date(System.currentTimeMillis() + 60_000)).signWith(k).compact();
+        String noExp = Jwts.builder().subject("1").claim("perfil", "ADMIN").signWith(k, Jwts.SIG.HS256).compact();
+        c.get().uri("/api/unidades").header("Authorization", "Bearer " + hs384).exchange().expectStatus().isUnauthorized();
+        c.get().uri("/api/unidades").header("Authorization", "Bearer " + noExp).exchange().expectStatus().isUnauthorized();
     }
 }
