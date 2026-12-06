@@ -86,9 +86,9 @@ class NotificacaoServiceTest {
 
     @Test
     void openDisputeFlagIsTrueOnlyForContestada() {
-        assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.CONTESTADA)).contestacaoEmAberto()).isTrue();
-        assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.PENDENTE)).contestacaoEmAberto()).isFalse();
-        assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.ENCERRADA)).contestacaoEmAberto()).isFalse();
+        assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.CONTESTADA), clock).contestacaoEmAberto()).isTrue();
+        assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.PENDENTE), clock).contestacaoEmAberto()).isFalse();
+        assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.ENCERRADA), clock).contestacaoEmAberto()).isFalse();
     }
 
     @Test

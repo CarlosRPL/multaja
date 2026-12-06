@@ -2,9 +2,11 @@ package br.ufpi.multaja.notificacao.repository;
 
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
 import br.ufpi.multaja.notificacao.entity.Notificacao;
+import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -24,4 +26,12 @@ public interface NotificacaoRepository extends JpaRepository<Notificacao, Long> 
               and (:status is null or n.status = :status)
             order by n.dataRegistro desc, n.id desc""")
     List<Notificacao> filtrar(@Param("unidadeId") Long unidadeId, @Param("status") StatusNotificacao status);
+
+    /**
+     * Row lock for status transitions; only valid inside a transaction. No join fetch, so only the notification row
+     * is locked (not tipo_infracao).
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select n from Notificacao n where n.id = :id")
+    Optional<Notificacao> buscarParaAtualizar(@Param("id") Long id);
 }

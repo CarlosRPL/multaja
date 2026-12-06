@@ -52,7 +52,7 @@ class NotificacaoWebTest {
     static NotificacaoDto dto(Long id, Long proprietarioId) {
         return new NotificacaoDto(id, 1L, "Apto 101", proprietarioId, 1L, "Barulho excessivo",
                 "Som alto após as 22h.", LocalDate.of(2026, 12, 3), Instant.parse("2026-12-04T15:00:00Z"),
-                StatusNotificacao.PENDENTE, false);
+                StatusNotificacao.PENDENTE, false, LocalDate.of(2026, 12, 9), true, null);
     }
 
     @Test

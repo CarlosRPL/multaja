@@ -1,6 +1,7 @@
 package br.ufpi.multaja.notificacao.entity;
 
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
+import br.ufpi.multaja.util.ConflictException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -72,4 +73,20 @@ public class Notificacao {
     public LocalDate getDataOcorrencia() { return dataOcorrencia; }
     public Instant getDataRegistro() { return dataRegistro; }
     public StatusNotificacao getStatus() { return status; }
+
+    /** The only legal entry into CONTESTADA: PENDENTE -> CONTESTADA. */
+    public void marcarContestada() {
+        if (status != StatusNotificacao.PENDENTE) {
+            throw new ConflictException("Esta notificação não está pendente.");
+        }
+        this.status = StatusNotificacao.CONTESTADA;
+    }
+
+    /** The only legal entry into ENCERRADA: CONTESTADA -> ENCERRADA. */
+    public void marcarEncerrada() {
+        if (status != StatusNotificacao.CONTESTADA) {
+            throw new ConflictException("A notificação não possui contestação em aberto.");
+        }
+        this.status = StatusNotificacao.ENCERRADA;
+    }
 }
