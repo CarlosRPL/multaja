@@ -1,3 +1,4 @@
+import { Link, useLocation, useNavigate } from 'react-router'
 import { formatDate, formatDateTime, statusLabel } from '../lib/notificacao.js'
 import OpenDisputeFlag from './OpenDisputeFlag.jsx'
 import StatusBadge from './StatusBadge.jsx'
@@ -5,8 +6,12 @@ import StatusBadge from './StatusBadge.jsx'
 const TH = 'px-4 py-2 text-left text-sm font-semibold bg-surface border-b border-line'
 const TD = 'px-4 py-4 align-top break-words'
 
-// Plain React text only (auto-escaped). Rows are intentionally not interactive in Phase 2.
+// Plain React text only (auto-escaped). The Unidade link is the keyboard/screen-reader path to the detail;
+// the row click is a mouse convenience that skips clicks already inside the link (no double history entry).
 export default function NotificationTable({ items }) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const open = (id) => navigate(`/admin/notificacoes/${id}`, { state: { from: location.search } })
   return (
     <div className="hidden overflow-hidden rounded-lg border border-line bg-panel sm:block">
       <table className="w-full">
@@ -22,8 +27,24 @@ export default function NotificationTable({ items }) {
         </thead>
         <tbody>
           {items.map((n) => (
-            <tr key={n.id} className="border-b border-line last:border-b-0">
-              <td className={TD}>{n.unidadeCodigo}</td>
+            <tr
+              key={n.id}
+              className="cursor-pointer border-b border-line last:border-b-0 hover:bg-surface"
+              onClick={(e) => {
+                if (e.target.closest('a')) return
+                open(n.id)
+              }}
+            >
+              <td className={TD}>
+                <Link
+                  to={`/admin/notificacoes/${n.id}`}
+                  state={{ from: location.search }}
+                  className="font-semibold text-ink hover:underline focus-visible:underline"
+                >
+                  {n.unidadeCodigo}
+                  <span className="sr-only"> (abrir detalhes da notificação)</span>
+                </Link>
+              </td>
               <td className={TD}>{n.tipoInfracaoNome}</td>
               <td className={TD}>{formatDate(n.dataOcorrencia)}</td>
               <td className={TD}>{formatDateTime(n.dataRegistro)}</td>

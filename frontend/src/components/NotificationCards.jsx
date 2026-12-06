@@ -1,15 +1,29 @@
+import { Link, useLocation } from 'react-router'
 import { formatDate, formatDateTime, statusLabel } from '../lib/notificacao.js'
 import OpenDisputeFlag from './OpenDisputeFlag.jsx'
 import StatusBadge from './StatusBadge.jsx'
 
-// Plain React text only (auto-escaped). Cards are intentionally not interactive in Phase 2.
+// Plain React text only (auto-escaped). The title is a stretched link, so the whole card is the tap target.
 export default function NotificationCards({ items }) {
+  const location = useLocation()
   return (
     <div className="flex flex-col gap-4 sm:hidden">
       {items.map((n) => (
-        <article key={n.id} className="rounded-lg border border-line bg-panel p-4">
+        <article
+          key={n.id}
+          className="relative rounded-lg border border-line bg-panel p-4 hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
+        >
           <div className="flex items-start justify-between gap-2">
-            <h2 className="text-xl leading-[1.2] font-semibold break-words">{n.unidadeCodigo}</h2>
+            <h2 className="text-xl leading-[1.2] font-semibold break-words">
+              <Link
+                to={`/admin/notificacoes/${n.id}`}
+                state={{ from: location.search }}
+                className="after:absolute after:inset-0 focus-visible:outline-none"
+              >
+                {n.unidadeCodigo}
+                <span className="sr-only"> (abrir detalhes da notificação)</span>
+              </Link>
+            </h2>
             <StatusBadge status={statusLabel(n.status)} />
           </div>
           {n.contestacaoEmAberto ? (
