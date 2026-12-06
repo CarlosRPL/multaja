@@ -1,0 +1,74 @@
+package br.ufpi.multaja.contestacao.service;
+
+import br.ufpi.multaja.api.contestacao.ContestacaoDto;
+import br.ufpi.multaja.contestacao.client.NotificacaoGateway;
+import br.ufpi.multaja.contestacao.entity.Contestacao;
+import br.ufpi.multaja.contestacao.repository.ContestacaoRepository;
+import br.ufpi.multaja.util.ConflictException;
+import br.ufpi.multaja.util.NotFoundException;
+import br.ufpi.multaja.util.UserContext;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * This is the opposite of NotificacaoService.registrar: the remote call is deliberately INSIDE the transaction and
+ * LAST. The dispute row is inserted and flushed first (the UNIQUE constraint turns a duplicate into a 409), then
+ * notificacao-service is asked to move the notification to CONTESTADA. Any exception from that call leaves the method,
+ * the transaction rolls back and nothing persists, so a refused or unreachable dependency never leaves a dispute
+ * behind. Every exception involved is unchecked, which is what makes Spring roll back.
+ * <p>
+ * Residual risk (documented, not solved): if notificacao-service applies the change but the response or the local
+ * commit is lost, the notification is CONTESTADA with no dispute row and a retry gets 409. No saga is added.
+ */
+@Service
+public class ContestacaoService {
+
+    static final String MSG_JA_CONTESTADA = "Esta notificação já foi contestada.";
+
+    private final ContestacaoRepository repository;
+    private final NotificacaoGateway gateway;
+    private final Clock clock;
+
+    public ContestacaoService(ContestacaoRepository repository, NotificacaoGateway gateway, Clock clock) {
+        this.repository = repository;
+        this.gateway = gateway;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public ContestacaoDto contestar(Long notificacaoId, String texto, Long proprietarioId) {
+        repository.findByNotificacaoId(notificacaoId).ifPresent(existing -> {
+            throw existing.getProprietarioId().equals(proprietarioId)
+                    ? new ConflictException(MSG_JA_CONTESTADA)
+                    : new NotFoundException("Notificação não encontrada."); // never reveal a foreign dispute
+        });
+        Contestacao contestacao = new Contestacao(notificacaoId, proprietarioId, texto.trim(),
+                Instant.now(clock).truncatedTo(ChronoUnit.MILLIS));
+        try {
+            repository.saveAndFlush(contestacao);
+        } catch (DataIntegrityViolationException e) {
+            // UNIQUE(notificacao_id) lost a race. The transaction is rollback-only now: throw, never continue.
+            throw new ConflictException(MSG_JA_CONTESTADA);
+        }
+        gateway.contestar(notificacaoId, proprietarioId); // LAST: any exception rolls the insert back
+        return toDto(contestacao);
+    }
+
+    /** Local read only (no inter-service call). Missing and foreign disputes are indistinguishable. */
+    @Transactional(readOnly = true)
+    public ContestacaoDto buscarPorNotificacao(Long notificacaoId, UserContext ctx) {
+        return repository.findByNotificacaoId(notificacaoId)
+                .filter(c -> ctx.isAdmin() || c.getProprietarioId().equals(ctx.userId()))
+                .map(ContestacaoService::toDto)
+                .orElseThrow(() -> new NotFoundException("Contestação não encontrada."));
+    }
+
+    static ContestacaoDto toDto(Contestacao c) {
+        return new ContestacaoDto(c.getId(), c.getNotificacaoId(), c.getProprietarioId(), c.getTexto(),
+                c.getDataEnvio(), c.getStatus(), c.getJustificativa(), c.getDataAnalise());
+    }
+}
