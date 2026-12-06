@@ -146,6 +146,40 @@ check "unknown unit message is 'Unidade não encontrada.'" expect_eq "$(json mes
 BAD_DATE="{\"unidadeId\":1,\"tipoInfracaoId\":1,\"descricao\":\"Smoke data futura\",\"dataOcorrencia\":\"$AMANHA\"}"
 check "tomorrow's dataOcorrencia -> 400" expect_eq "$(post_notif "$ADMIN" "$BAD_DATE" /dev/null)" "400"
 
+if [ "$MODE" = "--resilience" ]; then
+  echo "== Resilience: usuario-service down =="
+  RES_BODY="{\"unidadeId\":1,\"tipoInfracaoId\":1,\"descricao\":\"Smoke resiliencia $(date +%s)\",\"dataOcorrencia\":\"$HOJE\"}"
+  C0=$(list_len)
+  trap 'docker compose start usuario-service >/dev/null 2>&1' EXIT
+  docker compose stop usuario-service >/dev/null 2>&1
+  DOWN_CODE=000
+  for _ in $(seq 1 30); do
+    DOWN_CODE=$(post_notif "$ADMIN" "$RES_BODY" build/smoke2-down.json)
+    [ "$DOWN_CODE" = "503" ] && break
+    sleep 2
+  done
+  check "resilience: register with usuario-service down -> 503" expect_eq "$DOWN_CODE" "503"
+  check "resilience: 503 message is 'Serviço de usuários indisponível, tente novamente.'" \
+    expect_eq "$(json message < build/smoke2-down.json 2>/dev/null)" "Serviço de usuários indisponível, tente novamente."
+  check "resilience: nothing persisted while down (list length unchanged)" expect_eq "$(list_len)" "$C0"
+  docker compose start usuario-service >/dev/null 2>&1
+  HEALTH=""
+  for _ in $(seq 1 60); do
+    HEALTH=$(docker compose ps usuario-service --format '{{.Health}}')
+    [ "$HEALTH" = "healthy" ] && break
+    sleep 2
+  done
+  check "resilience: usuario-service healthy again within 120 s" expect_eq "$HEALTH" "healthy"
+  UP_CODE=000
+  for _ in $(seq 1 45); do
+    UP_CODE=$(post_notif "$ADMIN" "$RES_BODY" build/smoke2-up.json)
+    [ "$UP_CODE" = "201" ] && break
+    sleep 2
+  done
+  check "resilience: register recovers after restart -> 201" expect_eq "$UP_CODE" "201"
+  check "resilience: list length is C0 + 1 after recovery" expect_eq "$(list_len)" "$((C0 + 1))"
+fi
+
 echo
 if [ "$FAILS" -eq 0 ]; then
   echo "SMOKE PHASE 2: ALL CHECKS PASSED"
