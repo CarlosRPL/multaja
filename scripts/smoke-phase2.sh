@@ -2,7 +2,11 @@
 # Phase 2 smoke test: checks ROADMAP Phase 2 success criteria 1-4 through the web origin (nginx -> gateway).
 # Usage: bash scripts/smoke-phase2.sh [--resilience]
 #   --resilience  also stops usuario-service, asserts the 503 + nothing persisted, restarts it and asserts recovery.
-# Idempotent: every run creates new notifications and asserts only relative to ids it created or to seeded ids 1-5.
+# Idempotent: every run creates new notifications and asserts only relative to ids it created or to seeded ids 1-5
+# and, since Phase 3, to seeded ids 101-103 (101 CONTESTADA, 102 and 103 ENCERRADA), so the status filters are
+# checked against real CONTESTADA and ENCERRADA rows instead of passing on an empty list.
+# --resilience acts on the Compose project of the current directory; export COMPOSE_PROJECT_NAME to target a stack
+# that was started with -p.
 # GATEWAY_PORT is not used here: every call goes through http://localhost:3000/api, the same path the browser uses.
 set -uo pipefail
 
@@ -29,6 +33,11 @@ pyok() { python3 -c 'import sys,json
 d=json.loads(sys.argv[1])
 N=int(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else 0
 sys.exit(0 if eval(sys.argv[2]) else 1)' "$1" "$2" "${3:-}"; }
+# pyok2 <json1> <json2> <python-expr>: d = first JSON, e = second JSON
+pyok2() { python3 -c 'import sys,json
+d=json.loads(sys.argv[1])
+e=json.loads(sys.argv[2])
+sys.exit(0 if eval(sys.argv[3]) else 1)' "$1" "$2" "$3"; }
 
 login() { curl -s -X POST -H 'Content-Type: application/json' -d "{\"email\":\"$1\",\"senha\":\"$2\"}" "$API/auth/login"; }
 token_of() { login "$1" "$2" | json token 2>/dev/null; }
@@ -109,9 +118,20 @@ check "?status=PENDENTE only PENDENTE, contains NEW" pyok "$F_ST" "all(n['status
 F_AND=$(get "$ADMIN" "/notificacoes?unidadeId=2&status=PENDENTE")
 check "?unidadeId=2&status=PENDENTE is an intersection and contains NEW" pyok "$F_AND" "all(n['unidadeId']==2 and n['status']=='PENDENTE' for n in d) and N in [n['id'] for n in d]" "$NEW"
 F_ENC=$(get "$ADMIN" "/notificacoes?unidadeId=2&status=ENCERRADA")
-check "?unidadeId=2&status=ENCERRADA excludes NEW, only ENCERRADA" pyok "$F_ENC" "all(n['status']=='ENCERRADA' for n in d) and N not in [n['id'] for n in d]" "$NEW"
+check "guard: ?unidadeId=2&status=ENCERRADA honors status (excludes NEW, only ENCERRADA)" pyok "$F_ENC" "all(n['status']=='ENCERRADA' for n in d) and N not in [n['id'] for n in d]" "$NEW"
+check "unfiltered list has at least 2 ENCERRADA rows including seeded 102 and 103" pyok "$LISTA" \
+  "len([n for n in d if n['status']=='ENCERRADA'])>=2 and {102,103} <= {n['id'] for n in d if n['status']=='ENCERRADA'}"
+F_ENC_ALL=$(get "$ADMIN" "/notificacoes?status=ENCERRADA")
+check "?status=ENCERRADA returns exactly the ENCERRADA ids of the unfiltered list and contains 102 and 103" pyok2 "$F_ENC_ALL" "$LISTA" \
+  "{n['id'] for n in d} == {n['id'] for n in e if n['status']=='ENCERRADA'} and {102,103} <= {n['id'] for n in d}"
+F_ENC_U1=$(get "$ADMIN" "/notificacoes?unidadeId=1&status=ENCERRADA")
+check "?unidadeId=1&status=ENCERRADA is non-empty, only unit 1 and ENCERRADA, contains 102" pyok "$F_ENC_U1" \
+  "len(d)>0 and all(n['unidadeId']==1 and n['status']=='ENCERRADA' for n in d) and 102 in [n['id'] for n in d]"
 F_CONT=$(get "$ADMIN" "/notificacoes?status=CONTESTADA")
-check "?status=CONTESTADA rows all have contestacaoEmAberto true" pyok "$F_CONT" "all(n['contestacaoEmAberto'] is True for n in d)"
+check "?status=CONTESTADA returns exactly the CONTESTADA ids of the unfiltered list, all with contestacaoEmAberto true" pyok2 "$F_CONT" "$LISTA" \
+  "{n['id'] for n in d} == {n['id'] for n in e if n['status']=='CONTESTADA'} and all(n['contestacaoEmAberto'] is True for n in d)"
+check "contestacaoEmAberto equals (status == CONTESTADA) on every row, with PENDENTE and ENCERRADA rows present" pyok "$LISTA" \
+  "{'PENDENTE','ENCERRADA'} <= {n['status'] for n in d} and all(n['contestacaoEmAberto'] == (n['status']=='CONTESTADA') for n in d)"
 check "?status=FOO -> 400" expect_eq "$(get_code "$ADMIN" "/notificacoes?status=FOO")" "400"
 
 echo "== SC3: owner of the unit =="
