@@ -1,4 +1,4 @@
-import { loadSession } from './session'
+import { loadSession } from './session.js'
 
 let onUnauthorized = () => {}
 export const setUnauthorizedHandler = (fn) => {
@@ -31,9 +31,27 @@ export async function api(path, { method = 'GET', body, skipAuthRedirect = false
     if (err?.name === 'AbortError') throw err
     throw new ApiError(0, null)
   }
-  const data = res.status === 204 ? null : await res.json().catch(() => null)
+  let parseFailed = false
+  const data =
+    res.status === 204
+      ? null
+      : await res.json().catch((err) => {
+          // Aborted while the body was being read: the caller cancelled this request, do not report a result for it.
+          if (err?.name === 'AbortError') throw err
+          parseFailed = true
+          return null
+        })
   if (res.status === 401 && !skipAuthRedirect) onUnauthorized()
   if (!res.ok) throw new ApiError(res.status, data)
+  // 2xx whose body is not JSON (HTML from a misrouted proxy, truncated body): a broken contract, never a success.
+  if (parseFailed) throw new ApiError(res.status, null)
+  return data
+}
+
+// List endpoints always answer a JSON array: anything else is a failure, never a legitimate "empty" state.
+export async function apiList(path, options) {
+  const data = await api(path, options)
+  if (!Array.isArray(data)) throw new ApiError(0, null)
   return data
 }
 
@@ -41,10 +59,10 @@ export const login = (email, senha) =>
   api('/auth/login', { method: 'POST', body: { email, senha }, skipAuthRedirect: true })
 
 // No trailing slash: the gateway denies trailing-slash paths.
-export const minhasNotificacoes = (signal) => api('/notificacoes/minhas', { signal })
+export const minhasNotificacoes = (signal) => apiList('/notificacoes/minhas', { signal })
 
-export const listarUnidades = (signal) => api('/unidades', { signal })
-export const listarTiposInfracao = (signal) => api('/tipos-infracao', { signal })
+export const listarUnidades = (signal) => apiList('/unidades', { signal })
+export const listarTiposInfracao = (signal) => apiList('/tipos-infracao', { signal })
 
 // Only non-empty filters are sent; the server binds them to a typed enum / Long.
 export function listarNotificacoes({ unidadeId, status } = {}, signal) {
@@ -52,7 +70,7 @@ export function listarNotificacoes({ unidadeId, status } = {}, signal) {
   if (unidadeId) params.set('unidadeId', unidadeId)
   if (status) params.set('status', status)
   const qs = params.toString()
-  return api('/notificacoes' + (qs ? '?' + qs : ''), { signal })
+  return apiList('/notificacoes' + (qs ? '?' + qs : ''), { signal })
 }
 
 export const criarNotificacao = (body) => api('/notificacoes', { method: 'POST', body })

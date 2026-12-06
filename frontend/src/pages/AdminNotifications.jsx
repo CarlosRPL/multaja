@@ -37,7 +37,7 @@ export default function AdminNotifications() {
     const controller = new AbortController()
     listarUnidades(controller.signal)
       .then((data) => {
-        setUnits(Array.isArray(data) ? data : [])
+        setUnits(data)
         setUnitsState('ok')
       })
       .catch((err) => {
@@ -61,7 +61,7 @@ export default function AdminNotifications() {
     setListState('loading')
     listarNotificacoes({ unidadeId: effUnidade, status: effStatus }, controller.signal)
       .then((data) => {
-        setItems(Array.isArray(data) ? data : [])
+        setItems(data)
         setListState('ok')
       })
       .catch((err) => {

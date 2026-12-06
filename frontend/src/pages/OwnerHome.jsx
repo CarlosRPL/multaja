@@ -16,7 +16,7 @@ export default function OwnerHome() {
     setStatus('loading')
     minhasNotificacoes(controller.signal)
       .then((data) => {
-        setNotificacoes(Array.isArray(data) ? data : [])
+        setNotificacoes(data)
         setStatus('ok')
       })
       .catch((err) => {

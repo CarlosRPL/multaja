@@ -67,8 +67,10 @@ export default function NewNotification() {
     const controller = new AbortController()
     Promise.all([listarUnidades(controller.signal), listarTiposInfracao(controller.signal)])
       .then(([u, t]) => {
-        setUnits(Array.isArray(u) ? u : [])
-        setTypes(Array.isArray(t) ? t : [])
+        setUnits(u)
+        setTypes(t)
+        // Nothing can be registered without units and types: surface the lookup alert instead of an empty select.
+        if (u.length === 0 || t.length === 0) setLookupFailed(true)
         setLoading(false)
       })
       .catch((err) => {
