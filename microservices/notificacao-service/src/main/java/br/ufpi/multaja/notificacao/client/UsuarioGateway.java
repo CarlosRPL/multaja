@@ -11,7 +11,9 @@ import org.springframework.stereotype.Service;
 /**
  * Circuit-breaker wrapper around the usuario-service call. Fails closed: every fallback throws, none returns a fake
  * UnidadeDto, so a notification is never stored without a resolved owner. Resilience4j picks the most specific
- * fallback type: a 404 (ignored by the breaker) becomes a 400, everything else a 503.
+ * fallback type: 404 and 400 (ignored by the breaker) become a 400; any other 4xx (401/403/409/422...) is a
+ * contract/config error, not an outage, so it is surfaced as an internal error (500) instead of "retry later";
+ * open breaker, 5xx, timeouts and connection errors become a 503.
  */
 @Service
 public class UsuarioGateway {
@@ -31,6 +33,15 @@ public class UsuarioGateway {
 
     UnidadeDto fallback(Long id, FeignException.NotFound e) {
         throw new BadRequestException("Unidade não encontrada.");
+    }
+
+    UnidadeDto fallback(Long id, FeignException.BadRequest e) {
+        throw new BadRequestException("Unidade inválida.");
+    }
+
+    /** Any other 4xx (401, 403, 409, 422...): the dependency answered, retrying later will not help. */
+    UnidadeDto fallback(Long id, FeignException.FeignClientException e) {
+        throw new IllegalStateException("usuario-service rejected the unit lookup with status " + e.status(), e);
     }
 
     UnidadeDto fallback(Long id, CallNotPermittedException e) {

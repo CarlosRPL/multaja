@@ -2,6 +2,7 @@ package br.ufpi.multaja.notificacao.client;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -71,6 +72,41 @@ class UsuarioGatewayTest {
         }
         assertThat(registry.circuitBreaker("usuario").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
         assertThat(registry.circuitBreaker("usuario").getMetrics().getNumberOfFailedCalls()).isZero();
+    }
+
+    @Test
+    void badRequestBecomesBadRequestAndNeverTripsTheBreaker() {
+        when(client.buscar(1L)).thenThrow(new FeignException.BadRequest("bad", request(), null, null));
+
+        for (int i = 0; i < 6; i++) {
+            assertThatThrownBy(() -> gateway.buscarUnidade(1L))
+                    .isInstanceOf(BadRequestException.class)
+                    .hasMessage("Unidade inválida.");
+        }
+        assertThat(registry.circuitBreaker("usuario").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        assertThat(registry.circuitBreaker("usuario").getMetrics().getNumberOfFailedCalls()).isZero();
+    }
+
+    @Test
+    void otherClientErrorsAreNotAnOutageAndNeverTripTheBreaker() {
+        FeignException[] rejections = {
+                new FeignException.Unauthorized("401", request(), null, null),
+                new FeignException.Forbidden("403", request(), null, null),
+                new FeignException.Conflict("409", request(), null, null),
+                new FeignException.UnprocessableEntity("422", request(), null, null)};
+
+        for (int round = 0; round < 3; round++) {
+            for (FeignException rejection : rejections) {
+                doThrow(rejection).when(client).buscar(1L);   // when(...) would re-invoke the previous stub
+                assertThatThrownBy(() -> gateway.buscarUnidade(1L))
+                        .isInstanceOf(IllegalStateException.class)
+                        .isNotInstanceOf(ServiceUnavailableException.class)
+                        .hasMessageContaining("status " + rejection.status());
+            }
+        }
+        assertThat(registry.circuitBreaker("usuario").getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+        assertThat(registry.circuitBreaker("usuario").getMetrics().getNumberOfFailedCalls()).isZero();
+        verify(client, times(12)).buscar(1L);
     }
 
     @Test
