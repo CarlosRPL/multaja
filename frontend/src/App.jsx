@@ -2,8 +2,9 @@ import { Navigate, Route, Routes } from 'react-router'
 import { AuthProvider } from './auth/AuthContext.jsx'
 import { RedirectHome, RequireRole } from './auth/guards.jsx'
 import AppShell from './components/AppShell.jsx'
-import AdminHome from './pages/AdminHome.jsx'
+import AdminNotifications from './pages/AdminNotifications.jsx'
 import Login from './pages/Login.jsx'
+import NewNotification from './pages/NewNotification.jsx'
 import OwnerHome from './pages/OwnerHome.jsx'
 
 export default function App() {
@@ -13,7 +14,11 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route element={<AppShell />}>
           <Route element={<RequireRole perfil="ADMIN" />}>
-            <Route path="/admin/*" element={<AdminHome />} />
+            <Route path="/admin">
+              <Route index element={<AdminNotifications />} />
+              <Route path="notificacoes/nova" element={<NewNotification />} />
+              <Route path="*" element={<Navigate to="/admin" replace />} />
+            </Route>
           </Route>
           <Route element={<RequireRole perfil="PROPRIETARIO" />}>
             <Route path="/proprietario">

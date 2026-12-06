@@ -11,6 +11,16 @@ export default function Alert({ variant = 'danger', className = '', children }) 
       </div>
     )
   }
+  if (variant === 'success') {
+    return (
+      <div
+        role="status"
+        className={`${BASE} border-[#166534] bg-[#DCFCE7] text-[#166534] ${className}`}
+      >
+        {children}
+      </div>
+    )
+  }
   return (
     <div
       role="alert"

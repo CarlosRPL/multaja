@@ -42,3 +42,17 @@ export const login = (email, senha) =>
 
 // No trailing slash: the gateway denies trailing-slash paths.
 export const minhasNotificacoes = (signal) => api('/notificacoes/minhas', { signal })
+
+export const listarUnidades = (signal) => api('/unidades', { signal })
+export const listarTiposInfracao = (signal) => api('/tipos-infracao', { signal })
+
+// Only non-empty filters are sent; the server binds them to a typed enum / Long.
+export function listarNotificacoes({ unidadeId, status } = {}, signal) {
+  const params = new URLSearchParams()
+  if (unidadeId) params.set('unidadeId', unidadeId)
+  if (status) params.set('status', status)
+  const qs = params.toString()
+  return api('/notificacoes' + (qs ? '?' + qs : ''), { signal })
+}
+
+export const criarNotificacao = (body) => api('/notificacoes', { method: 'POST', body })
