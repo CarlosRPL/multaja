@@ -1,4 +1,5 @@
 import { formatDate, formatDateTime, statusLabel } from '../lib/notificacao.js'
+import OpenDisputeFlag from './OpenDisputeFlag.jsx'
 import StatusBadge from './StatusBadge.jsx'
 
 const TH = 'px-4 py-2 text-left text-sm font-semibold bg-surface border-b border-line'
@@ -27,7 +28,10 @@ export default function NotificationTable({ items }) {
               <td className={TD}>{formatDate(n.dataOcorrencia)}</td>
               <td className={TD}>{formatDateTime(n.dataRegistro)}</td>
               <td className={TD}>
-                <StatusBadge status={statusLabel(n.status)} />
+                <div className="flex flex-col items-start gap-1">
+                  <StatusBadge status={statusLabel(n.status)} />
+                  {n.contestacaoEmAberto ? <OpenDisputeFlag /> : null}
+                </div>
               </td>
             </tr>
           ))}
