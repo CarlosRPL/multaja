@@ -1,4 +1,4 @@
-export default function TextAreaField({ id, label, error, ref, className = '', ...rest }) {
+export default function TextAreaField({ id, label, error, ref, className = '', counter, ...rest }) {
   const errorId = `${id}-error`
   return (
     <div className={className}>
@@ -15,6 +15,15 @@ export default function TextAreaField({ id, label, error, ref, className = '', .
         }`}
         {...rest}
       />
+      {counter !== undefined ? (
+        <p
+          className={`mt-1 text-right text-sm font-semibold ${
+            counter >= 1000 ? 'text-danger-ink' : 'text-ink-muted'
+          }`}
+        >
+          {counter}/1000
+        </p>
+      ) : null}
       {error ? (
         <p id={errorId} className="mt-1 text-sm font-semibold text-danger-ink">
           {error}
