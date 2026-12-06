@@ -197,4 +197,33 @@ class NotificacaoGatewayTest {
         assertThat(config.getFailureRateThreshold()).isEqualTo(50f);
         assertThat(config.getPermittedNumberOfCallsInHalfOpenState()).isEqualTo(2);
     }
+
+    // ---- encerrar (shares breaker "notificacao" with contestar) ----
+
+    @Test
+    void encerrarSuccessInvokesTheClientOnce() {
+        gateway.encerrar(7L);
+
+        verify(client, times(1)).encerrar(7L);
+        assertThat(breaker().getState()).isEqualTo(CircuitBreaker.State.CLOSED);
+    }
+
+    @Test
+    void encerrarConflictBecomesConflictCarryingTheServersMessage() {
+        doThrow(new FeignException.Conflict("c", request(), json("A notificação ainda não foi contestada."), null))
+                .when(client).encerrar(7L);
+
+        assertThatThrownBy(() -> gateway.encerrar(7L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("A notificação ainda não foi contestada.");
+    }
+
+    @Test
+    void encerrarServerErrorBecomesServiceUnavailable() {
+        doThrow(new FeignException.ServiceUnavailable("down", request(), null, null)).when(client).encerrar(7L);
+
+        assertThatThrownBy(() -> gateway.encerrar(7L))
+                .isInstanceOf(ServiceUnavailableException.class)
+                .hasMessage(NotificacaoGateway.MSG_INDISPONIVEL);
+    }
 }

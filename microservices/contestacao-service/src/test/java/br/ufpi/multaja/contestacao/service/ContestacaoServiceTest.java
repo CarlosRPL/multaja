@@ -15,6 +15,7 @@ import br.ufpi.multaja.api.contestacao.StatusContestacao;
 import br.ufpi.multaja.contestacao.client.NotificacaoGateway;
 import br.ufpi.multaja.contestacao.entity.Contestacao;
 import br.ufpi.multaja.contestacao.repository.ContestacaoRepository;
+import br.ufpi.multaja.util.BadRequestException;
 import br.ufpi.multaja.util.ConflictException;
 import br.ufpi.multaja.util.NotFoundException;
 import br.ufpi.multaja.util.ServiceUnavailableException;
@@ -152,5 +153,77 @@ class ContestacaoServiceTest {
         ContestacaoDto dto = service.buscarPorNotificacao(7L, new UserContext(1L, "ADMIN"));
 
         assertThat(dto.proprietarioId()).isEqualTo(2L);
+    }
+
+    // ---- responder (admin answer) ----
+
+    @Test
+    void responderLocksReadsMutatesFlushesThenClosesTheNotificationLast() {
+        Contestacao c = disputeOf(2L);
+        when(repository.buscarParaAtualizar(5L)).thenReturn(Optional.of(c));
+
+        ContestacaoDto dto = service.responder(5L, true, null);
+
+        InOrder order = inOrder(repository, gateway);
+        order.verify(repository).buscarParaAtualizar(5L);
+        order.verify(repository).flush();
+        order.verify(gateway).encerrar(7L);
+        assertThat(dto.status()).isEqualTo(StatusContestacao.ACEITA);
+        assertThat(dto.dataAnalise()).isEqualTo(AGORA.truncatedTo(ChronoUnit.MILLIS));
+        assertThat(dto.justificativa()).isNull();
+    }
+
+    @Test
+    void responderRejectingStoresTheTrimmedJustification() {
+        when(repository.buscarParaAtualizar(5L)).thenReturn(Optional.of(disputeOf(2L)));
+
+        ContestacaoDto dto = service.responder(5L, false, "  Câmeras confirmam.  ");
+
+        assertThat(dto.status()).isEqualTo(StatusContestacao.REJEITADA);
+        assertThat(dto.justificativa()).isEqualTo("Câmeras confirmam.");
+        verify(gateway).encerrar(7L);
+    }
+
+    @Test
+    void responderOnAnUnknownDisputeIs404AndNeverCallsTheGateway() {
+        when(repository.buscarParaAtualizar(5L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.responder(5L, true, null))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage("Contestação não encontrada.");
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void responderOnAnAlreadyAnalyzedDisputeIsAConflictAndNeverCallsTheGateway() {
+        Contestacao c = disputeOf(2L);
+        c.aceitar(null, AGORA);
+        when(repository.buscarParaAtualizar(5L)).thenReturn(Optional.of(c));
+
+        assertThatThrownBy(() -> service.responder(5L, false, "Motivo"))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Esta contestação já foi analisada.");
+        verifyNoInteractions(gateway);
+    }
+
+    @Test
+    void responderRejectingWithABlankJustificationIs400AndNeverCallsTheGateway() {
+        when(repository.buscarParaAtualizar(5L)).thenReturn(Optional.of(disputeOf(2L)));
+
+        assertThatThrownBy(() -> service.responder(5L, false, "   "))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Informe a justificativa da rejeição.");
+        verifyNoInteractions(gateway);
+        verify(repository, org.mockito.Mockito.never()).flush();
+    }
+
+    @Test
+    void anOutageWhileClosingPropagatesOutOfResponderSoTheTransactionRollsBack() {
+        when(repository.buscarParaAtualizar(5L)).thenReturn(Optional.of(disputeOf(2L)));
+        doThrow(new ServiceUnavailableException("Serviço de notificações indisponível, tente novamente."))
+                .when(gateway).encerrar(7L);
+
+        assertThatThrownBy(() -> service.responder(5L, true, null))
+                .isInstanceOf(ServiceUnavailableException.class);
     }
 }
