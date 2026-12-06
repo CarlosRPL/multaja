@@ -224,4 +224,144 @@ class ContestacaoWebTest {
                 .andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
+
+    // ---- answer endpoints: POST /api/contestacoes/{id}/aceitar and /rejeitar ----
+
+    static ContestacaoDto answered(StatusContestacao status, String justificativa) {
+        return new ContestacaoDto(5L, 101L, 4L, "Não fui eu.", Instant.parse("2026-12-06T17:30:00.123Z"), status,
+                justificativa, Instant.parse("2026-12-07T10:00:00.000Z"));
+    }
+
+    static MockHttpServletRequestBuilder answer(String verb, String json, String userId, String role) {
+        MockHttpServletRequestBuilder b = post("/api/contestacoes/5/" + verb);
+        if (json != null) b = b.contentType(MediaType.APPLICATION_JSON).content(json);
+        return b.header("X-User-Id", userId).header("X-User-Role", role);
+    }
+
+    static String just(String value) {
+        return "{\"justificativa\":\"" + value + "\"}";
+    }
+
+    @Test
+    void acceptWithoutABodyIs200AndPassesANullJustification() throws Exception {
+        when(service.responder(5L, true, null)).thenReturn(answered(StatusContestacao.ACEITA, null));
+
+        mvc.perform(answer("aceitar", null, "1", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACEITA"))
+                .andExpect(jsonPath("$.justificativa").doesNotExist());
+        verify(service).responder(5L, true, null);
+    }
+
+    @Test
+    void acceptWithAnEmptyObjectPassesANullJustification() throws Exception {
+        when(service.responder(5L, true, null)).thenReturn(answered(StatusContestacao.ACEITA, null));
+
+        mvc.perform(answer("aceitar", "{}", "1", "ADMIN")).andExpect(status().isOk());
+        verify(service).responder(5L, true, null);
+    }
+
+    @Test
+    void acceptWithAJustificationPassesItThrough() throws Exception {
+        when(service.responder(5L, true, "Autorização confirmada."))
+                .thenReturn(answered(StatusContestacao.ACEITA, "Autorização confirmada."));
+
+        mvc.perform(answer("aceitar", just("Autorização confirmada."), "1", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.justificativa").value("Autorização confirmada."));
+        verify(service).responder(5L, true, "Autorização confirmada.");
+    }
+
+    @Test
+    void acceptWithAJustificationOfOneThousandAndOneCharactersIs400() throws Exception {
+        mvc.perform(answer("aceitar", just("a".repeat(1001)), "1", "ADMIN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Requisição inválida."));
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectWithAnEmptyObjectIs400() throws Exception {
+        mvc.perform(answer("rejeitar", "{}", "1", "ADMIN")).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectWithAWhitespaceJustificationIs400() throws Exception {
+        mvc.perform(answer("rejeitar", just("   "), "1", "ADMIN")).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectWithoutABodyIs400() throws Exception {
+        mvc.perform(answer("rejeitar", null, "1", "ADMIN")).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectWithAJustificationOfOneThousandAndOneCharactersIs400() throws Exception {
+        mvc.perform(answer("rejeitar", just("a".repeat(1001)), "1", "ADMIN")).andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void rejectWithAValidJustificationIs200Rejeitada() throws Exception {
+        when(service.responder(5L, false, "As câmeras registraram o som."))
+                .thenReturn(answered(StatusContestacao.REJEITADA, "As câmeras registraram o som."));
+
+        mvc.perform(answer("rejeitar", just("As câmeras registraram o som."), "1", "ADMIN"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REJEITADA"))
+                .andExpect(jsonPath("$.justificativa").value("As câmeras registraram o som."));
+        verify(service).responder(5L, false, "As câmeras registraram o som.");
+    }
+
+    @Test
+    void anOwnerOnAcceptOrRejectIs403AndTheServiceIsNeverCalled() throws Exception {
+        mvc.perform(answer("aceitar", null, "4", "PROPRIETARIO")).andExpect(status().isForbidden());
+        mvc.perform(answer("rejeitar", just("Motivo"), "4", "PROPRIETARIO")).andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void answeringWithoutIdentityHeadersIs401() throws Exception {
+        mvc.perform(post("/api/contestacoes/5/aceitar")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(service);
+    }
+
+    @Test
+    void anAlreadyAnalyzedDisputeIs409WithItsMessage() throws Exception {
+        when(service.responder(5L, true, null)).thenThrow(new ConflictException("Esta contestação já foi analisada."));
+
+        mvc.perform(answer("aceitar", null, "1", "ADMIN"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Esta contestação já foi analisada."));
+    }
+
+    @Test
+    void anOutageWhileClosingTheNotificationIs503WithItsMessage() throws Exception {
+        when(service.responder(5L, false, "Motivo"))
+                .thenThrow(new ServiceUnavailableException("Serviço de notificações indisponível, tente novamente."));
+
+        mvc.perform(answer("rejeitar", just("Motivo"), "1", "ADMIN"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.message").value("Serviço de notificações indisponível, tente novamente."));
+    }
+
+    @Test
+    void anUnknownDisputeIs404() throws Exception {
+        when(service.responder(5L, true, null)).thenThrow(new NotFoundException("Contestação não encontrada."));
+
+        mvc.perform(answer("aceitar", null, "1", "ADMIN"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Contestação não encontrada."));
+    }
+
+    @Test
+    void aNonNumericDisputeIdIs400() throws Exception {
+        mvc.perform(post("/api/contestacoes/abc/aceitar").header("X-User-Id", "1").header("X-User-Role", "ADMIN"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Requisição inválida."));
+        verifyNoInteractions(service);
+    }
 }

@@ -92,4 +92,24 @@ class AccessRulesTest {
             assertThat(allowed(HttpMethod.POST, "/internal/notificacoes/5/contestar", role)).as("internal " + role).isFalse();
         }
     }
+
+    @Test
+    void answeringADisputeIsAdminOnly() {
+        for (String verb : new String[] {"aceitar", "rejeitar"}) {
+            assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/" + verb, ADMIN)).as(verb + " ADMIN").isTrue();
+            assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/" + verb, PROPRIETARIO)).as(verb + " PROPRIETARIO").isFalse();
+        }
+    }
+
+    @Test
+    void otherVerbsUnknownActionsAndTrailingSlashesOnTheAnswerPathsAreDeniedForEveryRole() {
+        for (String role : new String[] {ADMIN, PROPRIETARIO}) {
+            assertThat(allowed(HttpMethod.GET, "/api/contestacoes/5/aceitar", role)).as("GET aceitar " + role).isFalse();
+            assertThat(allowed(HttpMethod.PUT, "/api/contestacoes/5/aceitar", role)).as("PUT aceitar " + role).isFalse();
+            assertThat(allowed(HttpMethod.GET, "/api/contestacoes/5/rejeitar", role)).as("GET rejeitar " + role).isFalse();
+            assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/anular", role)).as("anular " + role).isFalse();
+            assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/aceitar/", role)).as("trailing slash " + role).isFalse();
+            assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/rejeitar/", role)).as("trailing slash rejeitar " + role).isFalse();
+        }
+    }
 }
