@@ -7,13 +7,17 @@ import static org.mockito.Mockito.when;
 
 import br.ufpi.multaja.api.notificacao.NotificacaoDto;
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
+import br.ufpi.multaja.notificacao.client.UsuarioGateway;
 import br.ufpi.multaja.notificacao.entity.Notificacao;
 import br.ufpi.multaja.notificacao.entity.TipoInfracao;
 import br.ufpi.multaja.notificacao.repository.NotificacaoRepository;
+import br.ufpi.multaja.notificacao.repository.TipoInfracaoRepository;
 import br.ufpi.multaja.util.NotFoundException;
 import br.ufpi.multaja.util.UserContext;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -23,7 +27,10 @@ class NotificacaoServiceTest {
     static final String NAO_ENCONTRADA = "Notificação não encontrada.";
 
     final NotificacaoRepository repository = mock(NotificacaoRepository.class);
-    final NotificacaoService service = new NotificacaoService(repository);
+    final TipoInfracaoRepository tipoRepository = mock(TipoInfracaoRepository.class);
+    final UsuarioGateway usuarioGateway = mock(UsuarioGateway.class);
+    final Clock clock = Clock.fixed(Instant.parse("2026-12-06T17:30:00Z"), ZoneId.of("America/Fortaleza"));
+    final NotificacaoService service = new NotificacaoService(repository, tipoRepository, usuarioGateway, clock);
 
     static Notificacao ownedBy(Long proprietarioId, StatusNotificacao status) {
         return new Notificacao(1L, "Apto 101", proprietarioId, new TipoInfracao("Barulho excessivo"),

@@ -1,0 +1,43 @@
+package br.ufpi.multaja.notificacao.client;
+
+import br.ufpi.multaja.api.usuario.UnidadeDto;
+import br.ufpi.multaja.util.BadRequestException;
+import br.ufpi.multaja.util.ServiceUnavailableException;
+import feign.FeignException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
+import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import org.springframework.stereotype.Service;
+
+/**
+ * Circuit-breaker wrapper around the usuario-service call. Fails closed: every fallback throws, none returns a fake
+ * UnidadeDto, so a notification is never stored without a resolved owner. Resilience4j picks the most specific
+ * fallback type: a 404 (ignored by the breaker) becomes a 400, everything else a 503.
+ */
+@Service
+public class UsuarioGateway {
+
+    static final String MSG_INDISPONIVEL = "Serviço de usuários indisponível, tente novamente.";
+
+    private final UsuarioClient client;
+
+    public UsuarioGateway(UsuarioClient client) {
+        this.client = client;
+    }
+
+    @CircuitBreaker(name = "usuario", fallbackMethod = "fallback")
+    public UnidadeDto buscarUnidade(Long id) {
+        return client.buscar(id);
+    }
+
+    UnidadeDto fallback(Long id, FeignException.NotFound e) {
+        throw new BadRequestException("Unidade não encontrada.");
+    }
+
+    UnidadeDto fallback(Long id, CallNotPermittedException e) {
+        throw new ServiceUnavailableException(MSG_INDISPONIVEL);
+    }
+
+    UnidadeDto fallback(Long id, FeignException e) {
+        throw new ServiceUnavailableException(MSG_INDISPONIVEL);
+    }
+}
