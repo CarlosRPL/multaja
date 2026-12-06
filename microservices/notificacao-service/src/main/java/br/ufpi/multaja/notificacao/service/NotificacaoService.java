@@ -63,6 +63,11 @@ public class NotificacaoService {
                 .orElseThrow(() -> new NotFoundException("Notificação não encontrada."));
     }
 
+    // RED stub: replaced in GREEN
+    public List<NotificacaoDto> listar(Long unidadeId, StatusNotificacao status) {
+        return List.of();
+    }
+
     public static NotificacaoDto toDto(Notificacao n) {
         return new NotificacaoDto(n.getId(), n.getUnidadeId(), n.getUnidadeCodigo(), n.getProprietarioId(),
                 n.getTipoInfracao().getId(), n.getTipoInfracao().getNome(), n.getDescricao(),

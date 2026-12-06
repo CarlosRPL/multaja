@@ -126,7 +126,7 @@ class JwtAuthGlobalFilterTest {
     }
 
     @Test void unmatchedProtectedPath_isDeniedByDefault() {
-        c.get().uri("/api/notificacoes").header("Authorization", "Bearer " + token("1", "ADMIN", 60_000))
+        c.method(HttpMethod.DELETE).uri("/api/notificacoes/7").header("Authorization", "Bearer " + token("1", "ADMIN", 60_000))
                 .exchange().expectStatus().isForbidden();
     }
 

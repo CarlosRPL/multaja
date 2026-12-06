@@ -3,6 +3,7 @@ package br.ufpi.multaja.notificacao.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.ufpi.multaja.api.notificacao.NotificacaoDto;
@@ -18,6 +19,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -80,5 +82,20 @@ class NotificacaoServiceTest {
         assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.CONTESTADA)).contestacaoEmAberto()).isTrue();
         assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.PENDENTE)).contestacaoEmAberto()).isFalse();
         assertThat(NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.ENCERRADA)).contestacaoEmAberto()).isFalse();
+    }
+
+    @Test
+    void listarDelegatesToFiltrarAndKeepsRepositoryOrder() {
+        Notificacao nova = ownedBy(2L, StatusNotificacao.PENDENTE);
+        Notificacao antiga = new Notificacao(1L, "Apto 101", 2L, new TipoInfracao("Animais em área comum"),
+                "Cachorro solto.", LocalDate.of(2026, 12, 1), Instant.parse("2026-12-02T15:00:00Z"),
+                StatusNotificacao.PENDENTE);
+        when(repository.filtrar(1L, StatusNotificacao.PENDENTE)).thenReturn(List.of(nova, antiga));
+
+        List<NotificacaoDto> lista = service.listar(1L, StatusNotificacao.PENDENTE);
+
+        assertThat(lista).extracting(NotificacaoDto::tipoInfracaoNome)
+                .containsExactly("Barulho excessivo", "Animais em área comum");
+        verify(repository).filtrar(1L, StatusNotificacao.PENDENTE);
     }
 }

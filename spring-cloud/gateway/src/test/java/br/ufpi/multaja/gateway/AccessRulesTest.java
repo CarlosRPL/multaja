@@ -36,6 +36,30 @@ class AccessRulesTest {
     }
 
     @Test
+    void adminListIsAdminOnly() {
+        assertThat(allowed(HttpMethod.GET, "/api/notificacoes", ADMIN)).isTrue();
+        assertThat(allowed(HttpMethod.GET, "/api/notificacoes", PROPRIETARIO)).isFalse();
+    }
+
+    @Test
+    void registerIsAdminOnly() {
+        assertThat(allowed(HttpMethod.POST, "/api/notificacoes", ADMIN)).isTrue();
+        assertThat(allowed(HttpMethod.POST, "/api/notificacoes", PROPRIETARIO)).isFalse();
+    }
+
+    @Test
+    void tiposInfracaoIsAdminOnly() {
+        assertThat(allowed(HttpMethod.GET, "/api/tipos-infracao", ADMIN)).isTrue();
+        assertThat(allowed(HttpMethod.GET, "/api/tipos-infracao", PROPRIETARIO)).isFalse();
+    }
+
+    @Test
+    void putOnTheCollectionIsDeniedEvenForAdmin() {
+        assertThat(allowed(HttpMethod.PUT, "/api/notificacoes", ADMIN)).isFalse();
+        assertThat(allowed(HttpMethod.DELETE, "/api/notificacoes", ADMIN)).isFalse();
+    }
+
+    @Test
     void existingRowsKeepWorking() {
         assertThat(allowed(HttpMethod.GET, "/api/auth/me", ADMIN)).isTrue();
         assertThat(allowed(HttpMethod.GET, "/api/auth/me", PROPRIETARIO)).isTrue();

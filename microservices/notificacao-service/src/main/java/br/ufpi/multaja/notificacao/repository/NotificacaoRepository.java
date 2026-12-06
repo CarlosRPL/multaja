@@ -15,4 +15,9 @@ public interface NotificacaoRepository extends JpaRepository<Notificacao, Long> 
 
     @Query("select n from Notificacao n join fetch n.tipoInfracao where n.id = :id")
     Optional<Notificacao> buscar(@Param("id") Long id);
+
+    // RED stub: replaced by the real JPQL in GREEN
+    default List<Notificacao> filtrar(Long unidadeId, br.ufpi.multaja.api.notificacao.StatusNotificacao status) {
+        return List.of();
+    }
 }
