@@ -14,7 +14,7 @@ export class ApiError extends Error {
 }
 
 // Same-origin relative base path: Vite dev proxy in development, nginx in Docker.
-export async function api(path, { method = 'GET', body, skipAuthRedirect = false } = {}) {
+export async function api(path, { method = 'GET', body, skipAuthRedirect = false, signal } = {}) {
   const headers = { Accept: 'application/json' }
   const session = loadSession()
   if (session) headers.Authorization = `Bearer ${session.token}`
@@ -25,8 +25,10 @@ export async function api(path, { method = 'GET', body, skipAuthRedirect = false
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
     })
-  } catch {
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err
     throw new ApiError(0, null)
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null)
@@ -37,3 +39,6 @@ export async function api(path, { method = 'GET', body, skipAuthRedirect = false
 
 export const login = (email, senha) =>
   api('/auth/login', { method: 'POST', body: { email, senha }, skipAuthRedirect: true })
+
+// No trailing slash: the gateway denies trailing-slash paths.
+export const minhasNotificacoes = (signal) => api('/notificacoes/minhas', { signal })
