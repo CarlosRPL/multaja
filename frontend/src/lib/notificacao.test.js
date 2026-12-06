@@ -2,8 +2,10 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   STATUS_OPTIONS,
+  disputaStatusLabel,
   formatDate,
   formatDateTime,
+  motivoBloqueioTexto,
   statusLabel,
   todayFortaleza,
 } from './notificacao.js'
@@ -38,4 +40,22 @@ test('todayFortaleza is a yyyy-MM-dd string matching the Fortaleza calendar day'
   const today = todayFortaleza()
   assert.match(today, /^\d{4}-\d{2}-\d{2}$/)
   assert.equal(today, new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date()))
+})
+
+test('disputaStatusLabel maps the 3 dispute codes and returns unknown codes unchanged', () => {
+  assert.equal(disputaStatusLabel('AGUARDANDO_ANALISE'), 'Aguardando análise')
+  assert.equal(disputaStatusLabel('ACEITA'), 'Aceita')
+  assert.equal(disputaStatusLabel('REJEITADA'), 'Rejeitada')
+  assert.equal(disputaStatusLabel('XYZ'), 'XYZ')
+})
+
+test('motivoBloqueioTexto gives the exact reason for each server code', () => {
+  assert.equal(motivoBloqueioTexto('PRAZO_ENCERRADO', '2026-12-10'), 'Prazo encerrado em 10/12/2026')
+  assert.equal(motivoBloqueioTexto('JA_CONTESTADA', '2026-12-10'), 'Esta notificação já foi contestada')
+  assert.equal(motivoBloqueioTexto('ENCERRADA', '2026-12-10'), 'Notificação encerrada')
+})
+
+test('motivoBloqueioTexto falls back for a missing or unknown code', () => {
+  assert.equal(motivoBloqueioTexto(null, '2026-12-10'), 'Não é possível contestar esta notificação')
+  assert.equal(motivoBloqueioTexto('X', '2026-12-10'), 'Não é possível contestar esta notificação')
 })
