@@ -4,6 +4,7 @@ import br.ufpi.multaja.api.notificacao.NotificacaoDto;
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
 import br.ufpi.multaja.notificacao.entity.Notificacao;
 import br.ufpi.multaja.notificacao.repository.NotificacaoRepository;
+import br.ufpi.multaja.util.NotFoundException;
 import br.ufpi.multaja.util.UserContext;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -21,9 +22,15 @@ public class NotificacaoService {
         return repository.minhas(proprietarioId).stream().map(NotificacaoService::toDto).toList();
     }
 
-    /** RED stub: implemented in the GREEN step. */
+    /**
+     * Owner isolation by id: a foreign id and a missing id raise the same NotFoundException (same message), so the
+     * response never reveals whether the notification exists. ADMIN sees any notification.
+     */
     public NotificacaoDto buscar(Long id, UserContext ctx) {
-        throw new UnsupportedOperationException("not implemented yet");
+        return repository.buscar(id)
+                .filter(n -> ctx.isAdmin() || n.getProprietarioId().equals(ctx.userId()))
+                .map(NotificacaoService::toDto)
+                .orElseThrow(() -> new NotFoundException("Notificação não encontrada."));
     }
 
     public static NotificacaoDto toDto(Notificacao n) {

@@ -8,6 +8,7 @@ import br.ufpi.multaja.util.UserContext;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -24,5 +25,13 @@ public class NotificacaoController {
         UserContext ctx = UserContext.from(request);
         RoleGuard.require(ctx, Perfil.PROPRIETARIO);
         return service.listarMinhas(ctx.userId());
+    }
+
+    /** Owner gets 404 (never 403) for another owner's id; ADMIN sees any. The literal /minhas wins over /{id}. */
+    @GetMapping("/api/notificacoes/{id}")
+    public NotificacaoDto buscar(@PathVariable("id") Long id, HttpServletRequest request) {
+        UserContext ctx = UserContext.from(request);
+        RoleGuard.require(ctx, Perfil.ADMIN, Perfil.PROPRIETARIO);
+        return service.buscar(id, ctx);
     }
 }
