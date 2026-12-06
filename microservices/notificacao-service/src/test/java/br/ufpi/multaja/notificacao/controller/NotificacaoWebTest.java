@@ -1,5 +1,6 @@
 package br.ufpi.multaja.notificacao.controller;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
@@ -7,21 +8,32 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import br.ufpi.multaja.api.notificacao.NotificacaoDto;
+import br.ufpi.multaja.api.notificacao.NovaNotificacaoRequest;
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
 import br.ufpi.multaja.notificacao.entity.TipoInfracao;
 import br.ufpi.multaja.notificacao.repository.TipoInfracaoRepository;
 import br.ufpi.multaja.notificacao.service.NotificacaoService;
 import br.ufpi.multaja.util.GlobalControllerExceptionHandler;
+import br.ufpi.multaja.util.BadRequestException;
 import br.ufpi.multaja.util.NotFoundException;
+import br.ufpi.multaja.util.ServiceUnavailableException;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.boot.autoconfigure.validation.ValidationConfigurationCustomizer;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -30,7 +42,7 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /** Pins the service-side identity contract for the owner endpoints: X-User-Id / X-User-Role -> 200 / 401 / 403 / 404. */
 @WebMvcTest(controllers = {NotificacaoController.class, TipoInfracaoController.class})
-@Import(GlobalControllerExceptionHandler.class)
+@Import({GlobalControllerExceptionHandler.class, NotificacaoWebTest.FixedClockConfig.class})
 class NotificacaoWebTest {
 
     @Autowired MockMvc mvc;
@@ -180,6 +192,136 @@ class NotificacaoWebTest {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.status").value(403));
         verifyNoInteractions(tipoRepository);
+    }
+
+    /** 2026-12-07T02:30Z is 23:30 on 2026-12-06 in Fortaleza: the Clock-based date rule must follow the local day. */
+    @TestConfiguration
+    static class FixedClockConfig {
+        @Bean
+        Clock clock() {
+            return Clock.fixed(Instant.parse("2026-12-07T02:30:00Z"), ZoneId.of("America/Fortaleza"));
+        }
+
+        @Bean
+        ValidationConfigurationCustomizer validationClockCustomizer(Clock clock) {
+            return configuration -> configuration.clockProvider(() -> clock);
+        }
+    }
+
+    static String json(String unidadeId, String descricao, String dataOcorrencia, String extra) {
+        StringBuilder b = new StringBuilder("{");
+        if (unidadeId != null) b.append("\"unidadeId\":").append(unidadeId).append(",");
+        b.append("\"tipoInfracaoId\":1,");
+        if (descricao != null) b.append("\"descricao\":\"").append(descricao).append("\",");
+        if (dataOcorrencia != null) b.append("\"dataOcorrencia\":\"").append(dataOcorrencia).append("\",");
+        b.append(extra);
+        if (b.charAt(b.length() - 1) == ',') b.setLength(b.length() - 1);
+        return b.append("}").toString();
+    }
+
+    static String valid() {
+        return json("1", "Som alto após as 22h.", "2026-12-06", "");
+    }
+
+    org.springframework.test.web.servlet.ResultActions postAsAdmin(String body) throws Exception {
+        return mvc.perform(post("/api/notificacoes").contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("X-User-Id", "1").header("X-User-Role", "ADMIN"));
+    }
+
+    @Test
+    void validAdminPostIs201WithTheServiceBody() throws Exception {
+        when(service.registrar(any())).thenReturn(dto(6L, 2L));
+
+        postAsAdmin(valid())
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(6))
+                .andExpect(jsonPath("$.status").value("PENDENTE"));
+    }
+
+    @Test
+    void ownerPostWithAValidBodyIs403AndTheServiceIsNeverCalled() throws Exception {
+        mvc.perform(post("/api/notificacoes").contentType(MediaType.APPLICATION_JSON).content(valid())
+                        .header("X-User-Id", "2").header("X-User-Role", "PROPRIETARIO"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403));
+        verify(service, never()).registrar(any());
+    }
+
+    @Test
+    void blankDescricaoIs400() throws Exception {
+        postAsAdmin(json("1", "   ", "2026-12-06", "")).andExpect(status().isBadRequest());
+        verify(service, never()).registrar(any());
+    }
+
+    @Test
+    void missingUnidadeIdIs400() throws Exception {
+        postAsAdmin(json(null, "texto", "2026-12-06", "")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void missingDataOcorrenciaIs400() throws Exception {
+        postAsAdmin(json("1", "texto", null, "")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void descricaoOf1001CharactersIs400() throws Exception {
+        postAsAdmin(json("1", "x".repeat(1001), "2026-12-06", "")).andExpect(status().isBadRequest());
+        verify(service, never()).registrar(any());
+    }
+
+    @Test
+    void descricaoOfExactly1000CharactersIs201() throws Exception {
+        when(service.registrar(any())).thenReturn(dto(6L, 2L));
+
+        postAsAdmin(json("1", "x".repeat(1000), "2026-12-06", "")).andExpect(status().isCreated());
+    }
+
+    @Test
+    void occurrenceDateEqualToTodayInFortalezaIsAccepted() throws Exception {
+        when(service.registrar(any())).thenReturn(dto(6L, 2L));
+
+        postAsAdmin(json("1", "texto", "2026-12-06", "")).andExpect(status().isCreated());
+    }
+
+    @Test
+    void occurrenceDateOfTomorrowInFortalezaIsRejected() throws Exception {
+        postAsAdmin(json("1", "texto", "2026-12-07", "")).andExpect(status().isBadRequest());
+        verify(service, never()).registrar(any());
+    }
+
+    @Test
+    void forgedStatusOwnerAndTimestampAreIgnored() throws Exception {
+        when(service.registrar(any())).thenReturn(dto(6L, 2L));
+
+        postAsAdmin(json("1", "texto", "2026-12-06",
+                "\"status\":\"ENCERRADA\",\"proprietarioId\":3,\"dataRegistro\":\"2000-01-01T00:00:00Z\""))
+                .andExpect(status().isCreated());
+
+        ArgumentCaptor<NovaNotificacaoRequest> captured = ArgumentCaptor.forClass(NovaNotificacaoRequest.class);
+        verify(service).registrar(captured.capture());
+        assertThat(NovaNotificacaoRequest.class.getRecordComponents()).hasSize(4);
+        assertThat(captured.getValue()).isEqualTo(
+                new NovaNotificacaoRequest(1L, 1L, "texto", LocalDate.of(2026, 12, 6)));
+    }
+
+    @Test
+    void dependencyOutageIs503WithTheUserFacingMessage() throws Exception {
+        String msg = "Serviço de usuários indisponível, tente novamente.";
+        when(service.registrar(any())).thenThrow(new ServiceUnavailableException(msg));
+
+        postAsAdmin(valid())
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.status").value(503))
+                .andExpect(jsonPath("$.message").value(msg));
+    }
+
+    @Test
+    void unknownUnitIs400WithTheDomainMessage() throws Exception {
+        when(service.registrar(any())).thenThrow(new BadRequestException("Unidade não encontrada."));
+
+        postAsAdmin(valid())
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Unidade não encontrada."));
     }
 
     static final TipoInfracao TIPO_A = new TipoInfracao("Barulho excessivo");

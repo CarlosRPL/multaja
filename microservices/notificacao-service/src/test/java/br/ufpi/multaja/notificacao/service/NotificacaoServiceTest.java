@@ -2,18 +2,24 @@ package br.ufpi.multaja.notificacao.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import br.ufpi.multaja.api.notificacao.NotificacaoDto;
+import br.ufpi.multaja.api.notificacao.NovaNotificacaoRequest;
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
+import br.ufpi.multaja.api.usuario.UnidadeDto;
 import br.ufpi.multaja.notificacao.client.UsuarioGateway;
 import br.ufpi.multaja.notificacao.entity.Notificacao;
 import br.ufpi.multaja.notificacao.entity.TipoInfracao;
 import br.ufpi.multaja.notificacao.repository.NotificacaoRepository;
 import br.ufpi.multaja.notificacao.repository.TipoInfracaoRepository;
+import br.ufpi.multaja.util.BadRequestException;
 import br.ufpi.multaja.util.NotFoundException;
+import br.ufpi.multaja.util.ServiceUnavailableException;
 import br.ufpi.multaja.util.UserContext;
 import java.time.Clock;
 import java.time.Instant;
@@ -22,6 +28,7 @@ import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 
 /** Owner isolation by id: a foreign id and a missing id are indistinguishable (404, same message). */
 class NotificacaoServiceTest {
@@ -97,5 +104,61 @@ class NotificacaoServiceTest {
         assertThat(lista).extracting(NotificacaoDto::tipoInfracaoNome)
                 .containsExactly("Barulho excessivo", "Animais em área comum");
         verify(repository).filtrar(1L, StatusNotificacao.PENDENTE);
+    }
+
+    static NovaNotificacaoRequest req(String descricao) {
+        return new NovaNotificacaoRequest(1L, 1L, descricao, LocalDate.of(2026, 12, 6));
+    }
+
+    @Test
+    void registrarStoresTheSnapshotWithServerOwnedFields() {
+        when(tipoRepository.findById(1L)).thenReturn(Optional.of(new TipoInfracao("Barulho excessivo")));
+        when(usuarioGateway.buscarUnidade(1L)).thenReturn(new UnidadeDto(1L, "Apto 101", 2L));
+        when(repository.save(any(Notificacao.class))).thenAnswer(i -> i.getArgument(0));
+
+        NotificacaoDto dto = service.registrar(req("  texto  "));
+
+        ArgumentCaptor<Notificacao> saved = ArgumentCaptor.forClass(Notificacao.class);
+        verify(repository).save(saved.capture());
+        Notificacao n = saved.getValue();
+        assertThat(n.getStatus()).isEqualTo(StatusNotificacao.PENDENTE);
+        assertThat(n.getProprietarioId()).isEqualTo(2L);
+        assertThat(n.getUnidadeCodigo()).isEqualTo("Apto 101");
+        assertThat(n.getDataRegistro()).isEqualTo(Instant.parse("2026-12-06T17:30:00Z"));
+        assertThat(n.getDescricao()).isEqualTo("texto");
+        assertThat(dto.status()).isEqualTo(StatusNotificacao.PENDENTE);
+        assertThat(dto.contestacaoEmAberto()).isFalse();
+    }
+
+    @Test
+    void registrarWithUnknownTypeIs400AndNothingElseHappens() {
+        when(tipoRepository.findById(1L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.registrar(req("texto")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Tipo de infração não encontrado.");
+        verify(usuarioGateway, never()).buscarUnidade(any());
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void registrarPropagatesServiceUnavailableAndNeverSaves() {
+        when(tipoRepository.findById(1L)).thenReturn(Optional.of(new TipoInfracao("Barulho excessivo")));
+        when(usuarioGateway.buscarUnidade(1L)).thenThrow(new ServiceUnavailableException("indisponível"));
+
+        assertThatThrownBy(() -> service.registrar(req("texto")))
+                .isInstanceOf(ServiceUnavailableException.class);
+        verify(repository, never()).save(any());
+    }
+
+    @Test
+    void registrarPropagatesUnknownUnitAndNeverSaves() {
+        when(tipoRepository.findById(1L)).thenReturn(Optional.of(new TipoInfracao("Barulho excessivo")));
+        when(usuarioGateway.buscarUnidade(1L)).thenThrow(new BadRequestException("Unidade não encontrada."));
+
+        assertThatThrownBy(() -> service.registrar(req("texto")))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessage("Unidade não encontrada.");
+        verify(repository, never()).save(any());
     }
 }
