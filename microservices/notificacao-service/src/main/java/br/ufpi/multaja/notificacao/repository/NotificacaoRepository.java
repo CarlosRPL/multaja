@@ -1,5 +1,6 @@
 package br.ufpi.multaja.notificacao.repository;
 
+import br.ufpi.multaja.api.notificacao.StatusNotificacao;
 import br.ufpi.multaja.notificacao.entity.Notificacao;
 import java.util.List;
 import java.util.Optional;
@@ -16,8 +17,11 @@ public interface NotificacaoRepository extends JpaRepository<Notificacao, Long> 
     @Query("select n from Notificacao n join fetch n.tipoInfracao where n.id = :id")
     Optional<Notificacao> buscar(@Param("id") Long id);
 
-    // RED stub: replaced by the real JPQL in GREEN
-    default List<Notificacao> filtrar(Long unidadeId, br.ufpi.multaja.api.notificacao.StatusNotificacao status) {
-        return List.of();
-    }
+    /** Admin browse: both filters optional and combinable (null = no restriction), newest first. */
+    @Query("""
+            select n from Notificacao n join fetch n.tipoInfracao
+            where (:unidadeId is null or n.unidadeId = :unidadeId)
+              and (:status is null or n.status = :status)
+            order by n.dataRegistro desc, n.id desc""")
+    List<Notificacao> filtrar(@Param("unidadeId") Long unidadeId, @Param("status") StatusNotificacao status);
 }

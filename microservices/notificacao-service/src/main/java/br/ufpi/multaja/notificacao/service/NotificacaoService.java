@@ -63,9 +63,9 @@ public class NotificacaoService {
                 .orElseThrow(() -> new NotFoundException("Notificação não encontrada."));
     }
 
-    // RED stub: replaced in GREEN
+    /** Admin list: null filters mean "no restriction"; the repository already orders newest first. */
     public List<NotificacaoDto> listar(Long unidadeId, StatusNotificacao status) {
-        return List.of();
+        return repository.filtrar(unidadeId, status).stream().map(NotificacaoService::toDto).toList();
     }
 
     public static NotificacaoDto toDto(Notificacao n) {

@@ -42,7 +42,9 @@ public final class AccessRules {
             // literal /minhas BEFORE /{id}: otherwise {id} would swallow "minhas"
             rule(HttpMethod.GET, "/api/notificacoes/minhas", PROPRIETARIO),
             rule(HttpMethod.GET, "/api/notificacoes/{id}", ADMIN, PROPRIETARIO),
-            rule(HttpMethod.POST, "/api/notificacoes", ADMIN)
+            rule(HttpMethod.POST, "/api/notificacoes", ADMIN),
+            rule(HttpMethod.GET, "/api/notificacoes", ADMIN),
+            rule(HttpMethod.GET, "/api/tipos-infracao", ADMIN)
     );
 
     public static boolean isPublic(HttpMethod m, String rawPath) {
