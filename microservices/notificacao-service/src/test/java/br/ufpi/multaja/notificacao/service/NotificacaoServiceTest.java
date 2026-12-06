@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import br.ufpi.multaja.api.notificacao.MotivoBloqueio;
 import br.ufpi.multaja.api.notificacao.NotificacaoDto;
 import br.ufpi.multaja.api.notificacao.NovaNotificacaoRequest;
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
@@ -18,8 +19,10 @@ import br.ufpi.multaja.notificacao.entity.TipoInfracao;
 import br.ufpi.multaja.notificacao.repository.NotificacaoRepository;
 import br.ufpi.multaja.notificacao.repository.TipoInfracaoRepository;
 import br.ufpi.multaja.util.BadRequestException;
+import br.ufpi.multaja.util.ConflictException;
 import br.ufpi.multaja.util.NotFoundException;
 import br.ufpi.multaja.util.ServiceUnavailableException;
+import br.ufpi.multaja.util.UnprocessableEntityException;
 import br.ufpi.multaja.util.UserContext;
 import java.time.Clock;
 import java.time.Instant;
@@ -160,5 +163,143 @@ class NotificacaoServiceTest {
                 .isInstanceOf(BadRequestException.class)
                 .hasMessage("Unidade não encontrada.");
         verify(repository, never()).save(any());
+    }
+
+    /** Registered 2026-11-27T12:00Z (D = 11-27, limit 12-02): expired at the fixture clock (2026-12-06). */
+    static Notificacao expirada(Long proprietarioId) {
+        return new Notificacao(1L, "Apto 101", proprietarioId, new TipoInfracao("Barulho excessivo"),
+                "Som alto após as 22h.", LocalDate.of(2026, 11, 26), Instant.parse("2026-11-27T12:00:00Z"),
+                StatusNotificacao.PENDENTE);
+    }
+
+    @Test
+    void toDtoComputesTheDeadlineFieldsForEveryStatus() {
+        NotificacaoDto pendente = NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.PENDENTE), clock);
+        NotificacaoDto contestada = NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.CONTESTADA), clock);
+        NotificacaoDto encerrada = NotificacaoService.toDto(ownedBy(2L, StatusNotificacao.ENCERRADA), clock);
+
+        assertThat(pendente.prazoLimite()).isEqualTo(LocalDate.of(2026, 12, 9));
+        assertThat(pendente.podeContestar()).isTrue();
+        assertThat(pendente.motivoBloqueio()).isNull();
+        assertThat(contestada.podeContestar()).isFalse();
+        assertThat(contestada.motivoBloqueio()).isEqualTo(MotivoBloqueio.JA_CONTESTADA);
+        assertThat(encerrada.podeContestar()).isFalse();
+        assertThat(encerrada.motivoBloqueio()).isEqualTo(MotivoBloqueio.ENCERRADA);
+    }
+
+    @Test
+    void toDtoOfAnExpiredPendenteIsBlockedByTheDeadline() {
+        NotificacaoDto dto = NotificacaoService.toDto(expirada(2L), clock);
+
+        assertThat(dto.prazoLimite()).isEqualTo(LocalDate.of(2026, 12, 2));
+        assertThat(dto.podeContestar()).isFalse();
+        assertThat(dto.motivoBloqueio()).isEqualTo(MotivoBloqueio.PRAZO_ENCERRADO);
+    }
+
+    @Test
+    void contestarWithAForeignOwnerIsNotFound() {
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(ownedBy(2L, StatusNotificacao.PENDENTE)));
+
+        assertThatThrownBy(() -> service.contestar(1L, 3L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage(NAO_ENCONTRADA);
+    }
+
+    @Test
+    void contestarWithAnUnknownIdIsNotFoundWithTheSameMessage() {
+        when(repository.buscarParaAtualizar(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.contestar(999L, 2L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage(NAO_ENCONTRADA);
+    }
+
+    @Test
+    void contestarOnAlreadyContestadaIsConflict() {
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(ownedBy(2L, StatusNotificacao.CONTESTADA)));
+
+        assertThatThrownBy(() -> service.contestar(1L, 2L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Esta notificação já foi contestada.");
+    }
+
+    @Test
+    void contestarOnEncerradaIsConflict() {
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(ownedBy(2L, StatusNotificacao.ENCERRADA)));
+
+        assertThatThrownBy(() -> service.contestar(1L, 2L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Esta notificação está encerrada.");
+    }
+
+    @Test
+    void contestarAfterTheDeadlineIsUnprocessableWithTheLimitDate() {
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(expirada(2L)));
+
+        assertThatThrownBy(() -> service.contestar(1L, 2L))
+                .isInstanceOf(UnprocessableEntityException.class)
+                .hasMessage("O prazo para contestar terminou em 02/12/2026.");
+    }
+
+    @Test
+    void contestarWithinTheDeadlineMarksContestadaReadingThroughTheLockedQuery() {
+        Notificacao n = ownedBy(2L, StatusNotificacao.PENDENTE);
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(n));
+
+        service.contestar(1L, 2L);
+
+        assertThat(n.getStatus()).isEqualTo(StatusNotificacao.CONTESTADA);
+        verify(repository).buscarParaAtualizar(1L);
+        verify(repository, never()).buscar(any());
+    }
+
+    @Test
+    void encerrarMovesContestadaToEncerrada() {
+        Notificacao n = ownedBy(2L, StatusNotificacao.CONTESTADA);
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(n));
+
+        service.encerrar(1L);
+
+        assertThat(n.getStatus()).isEqualTo(StatusNotificacao.ENCERRADA);
+    }
+
+    @Test
+    void encerrarIsIdempotentOnEncerrada() {
+        Notificacao n = ownedBy(2L, StatusNotificacao.ENCERRADA);
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(n));
+
+        service.encerrar(1L);
+
+        assertThat(n.getStatus()).isEqualTo(StatusNotificacao.ENCERRADA);
+    }
+
+    @Test
+    void encerrarOnPendenteIsConflict() {
+        when(repository.buscarParaAtualizar(1L)).thenReturn(Optional.of(ownedBy(2L, StatusNotificacao.PENDENTE)));
+
+        assertThatThrownBy(() -> service.encerrar(1L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("A notificação não possui contestação em aberto.");
+    }
+
+    @Test
+    void encerrarWithAnUnknownIdIsNotFound() {
+        when(repository.buscarParaAtualizar(999L)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.encerrar(999L))
+                .isInstanceOf(NotFoundException.class)
+                .hasMessage(NAO_ENCONTRADA);
+    }
+
+    @Test
+    void entityTransitionsRejectEveryIllegalMove() {
+        assertThatThrownBy(() -> ownedBy(2L, StatusNotificacao.CONTESTADA).marcarContestada())
+                .isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> ownedBy(2L, StatusNotificacao.ENCERRADA).marcarContestada())
+                .isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> ownedBy(2L, StatusNotificacao.PENDENTE).marcarEncerrada())
+                .isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> ownedBy(2L, StatusNotificacao.ENCERRADA).marcarEncerrada())
+                .isInstanceOf(ConflictException.class);
     }
 }

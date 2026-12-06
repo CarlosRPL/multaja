@@ -140,6 +140,17 @@ class NotificacaoWebTest {
     }
 
     @Test
+    void byIdAsOwnerCarriesTheComputedDeadlineFields() throws Exception {
+        when(service.buscar(eq(1L), any())).thenReturn(dto(1L, 2L));
+
+        mvc.perform(get("/api/notificacoes/1").header("X-User-Id", "2").header("X-User-Role", "PROPRIETARIO"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.prazoLimite").value("2026-12-09"))
+                .andExpect(jsonPath("$.podeContestar").value(true))
+                .andExpect(jsonPath("$.motivoBloqueio").doesNotExist());
+    }
+
+    @Test
     void listWithBothFiltersAsAdminCallsServiceWithParsedValues() throws Exception {
         when(service.listar(1L, StatusNotificacao.PENDENTE)).thenReturn(List.of(dto(1L, 2L)));
 
