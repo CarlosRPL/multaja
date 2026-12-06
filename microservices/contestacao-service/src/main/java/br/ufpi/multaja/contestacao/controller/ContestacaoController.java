@@ -10,6 +10,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
@@ -30,5 +32,17 @@ public class ContestacaoController {
         RoleGuard.require(ctx, Perfil.PROPRIETARIO);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(service.contestar(body.notificacaoId(), body.texto(), ctx.userId()));
+    }
+
+    /**
+     * The dispute of a notification. The owner who submitted it and any ADMIN get 200; a missing dispute and another
+     * owner's dispute both give the same 404. A non-numeric id is a type mismatch, mapped to 400 by the global handler.
+     */
+    @GetMapping("/api/contestacoes/notificacao/{notificacaoId}")
+    public ContestacaoDto buscarPorNotificacao(@PathVariable("notificacaoId") Long notificacaoId,
+            HttpServletRequest request) {
+        UserContext ctx = UserContext.from(request);
+        RoleGuard.require(ctx, Perfil.ADMIN, Perfil.PROPRIETARIO);
+        return service.buscarPorNotificacao(notificacaoId, ctx);
     }
 }
