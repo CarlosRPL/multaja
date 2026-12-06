@@ -1,5 +1,6 @@
 package br.ufpi.multaja.contestacao.controller;
 
+import br.ufpi.multaja.api.contestacao.AceitarContestacaoRequest;
 import br.ufpi.multaja.api.contestacao.ContestacaoDto;
 import br.ufpi.multaja.api.contestacao.NovaContestacaoRequest;
 import br.ufpi.multaja.api.usuario.Perfil;
@@ -32,6 +33,14 @@ public class ContestacaoController {
         RoleGuard.require(ctx, Perfil.PROPRIETARIO);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(service.contestar(body.notificacaoId(), body.texto(), ctx.userId()));
+    }
+
+    /** ADMIN accepts a dispute. The body is optional: none, {} or {justificativa}. */
+    @PostMapping("/api/contestacoes/{id}/aceitar")
+    public ContestacaoDto aceitar(@PathVariable("id") Long id,
+            @Valid @RequestBody(required = false) AceitarContestacaoRequest body, HttpServletRequest request) {
+        RoleGuard.require(UserContext.from(request), Perfil.ADMIN);
+        return service.responder(id, true, body == null ? null : body.justificativa());
     }
 
     /**

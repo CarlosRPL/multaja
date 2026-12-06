@@ -1,6 +1,8 @@
 package br.ufpi.multaja.contestacao.entity;
 
 import br.ufpi.multaja.api.contestacao.StatusContestacao;
+import br.ufpi.multaja.util.BadRequestException;
+import br.ufpi.multaja.util.ConflictException;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -51,6 +53,31 @@ public class Contestacao {
         this.texto = texto;
         this.dataEnvio = dataEnvio;
         this.status = StatusContestacao.AGUARDANDO_ANALISE;
+    }
+
+    /** Accepts the dispute. Justification is optional: trimmed, null when blank. */
+    public void aceitar(String justificativa, Instant quando) {
+        exigirAguardando();
+        this.status = StatusContestacao.ACEITA;
+        this.justificativa = (justificativa == null || justificativa.isBlank()) ? null : justificativa.trim();
+        this.dataAnalise = quando;
+    }
+
+    /** Rejects the dispute. Check order matters: "already analyzed" (409) wins over "blank justification" (400). */
+    public void rejeitar(String justificativa, Instant quando) {
+        exigirAguardando();
+        if (justificativa == null || justificativa.isBlank()) {
+            throw new BadRequestException("Informe a justificativa da rejeição.");
+        }
+        this.status = StatusContestacao.REJEITADA;
+        this.justificativa = justificativa.trim();
+        this.dataAnalise = quando;
+    }
+
+    private void exigirAguardando() {
+        if (status != StatusContestacao.AGUARDANDO_ANALISE) {
+            throw new ConflictException("Esta contestação já foi analisada.");
+        }
     }
 
     public Long getId() { return id; }

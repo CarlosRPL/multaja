@@ -46,7 +46,8 @@ public final class AccessRules {
             rule(HttpMethod.GET, "/api/notificacoes", ADMIN),
             rule(HttpMethod.GET, "/api/tipos-infracao", ADMIN),
             rule(HttpMethod.POST, "/api/contestacoes", PROPRIETARIO),
-            rule(HttpMethod.GET, "/api/contestacoes/notificacao/{id}", ADMIN, PROPRIETARIO)
+            rule(HttpMethod.GET, "/api/contestacoes/notificacao/{id}", ADMIN, PROPRIETARIO),
+            rule(HttpMethod.POST, "/api/contestacoes/{id}/aceitar", ADMIN)
     );
 
     public static boolean isPublic(HttpMethod m, String rawPath) {

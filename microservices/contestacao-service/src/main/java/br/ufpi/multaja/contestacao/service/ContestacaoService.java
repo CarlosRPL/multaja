@@ -58,6 +58,27 @@ public class ContestacaoService {
         return toDto(contestacao);
     }
 
+    /**
+     * Admin answer. Locks the dispute row, applies the guarded transition (409/400 before anything is written),
+     * flushes, and closes the notification LAST: any failure of that call propagates and rolls the answer back, so an
+     * ACEITA/REJEITADA dispute never coexists with a CONTESTADA notification. /encerrar is idempotent, so a retry
+     * after an outage succeeds.
+     */
+    @Transactional
+    public ContestacaoDto responder(Long id, boolean aceitar, String justificativa) {
+        Contestacao c = repository.buscarParaAtualizar(id)
+                .orElseThrow(() -> new NotFoundException("Contestação não encontrada."));
+        Instant agora = Instant.now(clock).truncatedTo(ChronoUnit.MILLIS);
+        if (aceitar) {
+            c.aceitar(justificativa, agora);
+        } else {
+            c.rejeitar(justificativa, agora);
+        }
+        repository.flush();
+        gateway.encerrar(c.getNotificacaoId()); // LAST: any exception rolls the answer back
+        return toDto(c);
+    }
+
     /** Local read only (no inter-service call). Missing and foreign disputes are indistinguishable. */
     @Transactional(readOnly = true)
     public ContestacaoDto buscarPorNotificacao(Long notificacaoId, UserContext ctx) {

@@ -13,4 +13,8 @@ public interface NotificacaoClient {
     /** Answers 204 on success; the void return handles it and any other 2xx. */
     @PostMapping("/internal/notificacoes/{id}/contestar")
     void contestar(@PathVariable("id") Long id, @RequestBody ContestarNotificacaoRequest body);
+
+    /** Idempotent on the remote side: 204 again when the notification is already ENCERRADA. */
+    @PostMapping("/internal/notificacoes/{id}/encerrar")
+    void encerrar(@PathVariable("id") Long id);
 }

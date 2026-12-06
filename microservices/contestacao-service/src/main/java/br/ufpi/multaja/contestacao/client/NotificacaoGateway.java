@@ -44,6 +44,16 @@ public class NotificacaoGateway {
         throw translate(e);
     }
 
+    /** Closes the notification after an answer. Shares breaker "notificacao" with contestar. */
+    @CircuitBreaker(name = "notificacao", fallbackMethod = "fallbackEncerrar")
+    public void encerrar(Long notificacaoId) {
+        client.encerrar(notificacaoId);
+    }
+
+    void fallbackEncerrar(Long notificacaoId, Exception e) {
+        throw translate(e);
+    }
+
     /** Pure mapping, unit-tested row by row without Spring. */
     static RuntimeException translate(Throwable e) {
         if (e instanceof CallNotPermittedException) {
