@@ -3,6 +3,7 @@ package br.ufpi.multaja.contestacao.controller;
 import br.ufpi.multaja.api.contestacao.AceitarContestacaoRequest;
 import br.ufpi.multaja.api.contestacao.ContestacaoDto;
 import br.ufpi.multaja.api.contestacao.NovaContestacaoRequest;
+import br.ufpi.multaja.api.contestacao.RejeitarContestacaoRequest;
 import br.ufpi.multaja.api.usuario.Perfil;
 import br.ufpi.multaja.contestacao.service.ContestacaoService;
 import br.ufpi.multaja.util.RoleGuard;
@@ -41,6 +42,14 @@ public class ContestacaoController {
             @Valid @RequestBody(required = false) AceitarContestacaoRequest body, HttpServletRequest request) {
         RoleGuard.require(UserContext.from(request), Perfil.ADMIN);
         return service.responder(id, true, body == null ? null : body.justificativa());
+    }
+
+    /** ADMIN rejects a dispute. The justification is mandatory: blank, missing or over 1000 characters is 400. */
+    @PostMapping("/api/contestacoes/{id}/rejeitar")
+    public ContestacaoDto rejeitar(@PathVariable("id") Long id, @Valid @RequestBody RejeitarContestacaoRequest body,
+            HttpServletRequest request) {
+        RoleGuard.require(UserContext.from(request), Perfil.ADMIN);
+        return service.responder(id, false, body.justificativa());
     }
 
     /**
