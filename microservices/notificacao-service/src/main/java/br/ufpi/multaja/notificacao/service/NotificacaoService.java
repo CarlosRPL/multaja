@@ -4,6 +4,7 @@ import br.ufpi.multaja.api.notificacao.NotificacaoDto;
 import br.ufpi.multaja.api.notificacao.StatusNotificacao;
 import br.ufpi.multaja.notificacao.entity.Notificacao;
 import br.ufpi.multaja.notificacao.repository.NotificacaoRepository;
+import br.ufpi.multaja.util.UserContext;
 import java.util.List;
 import org.springframework.stereotype.Service;
 
@@ -18,6 +19,11 @@ public class NotificacaoService {
     /** Stateless: the owner id is a parameter of every call, nothing is cached or kept in fields. */
     public List<NotificacaoDto> listarMinhas(Long proprietarioId) {
         return repository.minhas(proprietarioId).stream().map(NotificacaoService::toDto).toList();
+    }
+
+    /** RED stub: implemented in the GREEN step. */
+    public NotificacaoDto buscar(Long id, UserContext ctx) {
+        throw new UnsupportedOperationException("not implemented yet");
     }
 
     public static NotificacaoDto toDto(Notificacao n) {
