@@ -102,6 +102,27 @@ class NotificacaoWebTest {
     }
 
     @Test
+    void anUnmappedFailureReturnsTheHttpErrorInfoBodyWith500AndNoInternals() throws Exception {
+        when(service.listarMinhas(2L)).thenThrow(new NullPointerException("boom: internal detail"));
+
+        mvc.perform(get("/api/notificacoes/minhas").header("X-User-Id", "2").header("X-User-Role", "PROPRIETARIO"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.error").value("Internal Server Error"))
+                .andExpect(jsonPath("$.message").value("Erro interno."))
+                .andExpect(jsonPath("$.path").value("/api/notificacoes/minhas"))
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("boom"))));
+    }
+
+    @Test
+    void springWebExceptionsKeepTheirOwnStatusInsteadOfBecoming500() throws Exception {
+        mvc.perform(post("/api/notificacoes/minhas").header("X-User-Id", "2").header("X-User-Role", "PROPRIETARIO"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.message").value("Requisição inválida."));
+    }
+
+    @Test
     void byIdWithUnknownRoleIs403() throws Exception {
         mvc.perform(get("/api/notificacoes/1").header("X-User-Id", "3").header("X-User-Role", "FOO"))
                 .andExpect(status().isForbidden())

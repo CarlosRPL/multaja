@@ -110,6 +110,15 @@ class UsuarioGatewayTest {
     }
 
     @Test
+    void anEmptyBodyFromUsuarioIsServiceUnavailableNotANullOwner() {
+        when(client.buscar(1L)).thenReturn(null);
+
+        assertThatThrownBy(() -> gateway.buscarUnidade(1L))
+                .isInstanceOf(ServiceUnavailableException.class)
+                .hasMessage(UsuarioGateway.MSG_INDISPONIVEL);
+    }
+
+    @Test
     void fourServerErrorsOpenTheBreakerAndTheFifthCallDoesNotReachTheClient() {
         when(client.buscar(1L)).thenThrow(new FeignException.ServiceUnavailable("down", request(), null, null));
 

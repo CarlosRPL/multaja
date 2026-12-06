@@ -28,7 +28,12 @@ public class UsuarioGateway {
 
     @CircuitBreaker(name = "usuario", fallbackMethod = "fallback")
     public UnidadeDto buscarUnidade(Long id) {
-        return client.buscar(id);
+        UnidadeDto unidade = client.buscar(id);
+        if (unidade == null) {
+            // 2xx with an empty body: the dependency is broken. Count it as a failure and never let a null owner through.
+            throw new ServiceUnavailableException(MSG_INDISPONIVEL);
+        }
+        return unidade;
     }
 
     UnidadeDto fallback(Long id, FeignException.NotFound e) {

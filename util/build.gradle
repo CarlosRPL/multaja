@@ -6,4 +6,5 @@ dependencies {
     compileOnly 'org.springframework:spring-web'
     compileOnly 'org.springframework:spring-webmvc'
     compileOnly 'jakarta.servlet:jakarta.servlet-api'
+    compileOnly 'org.slf4j:slf4j-api'   // provided by every service through spring-boot-starter-logging
 }
