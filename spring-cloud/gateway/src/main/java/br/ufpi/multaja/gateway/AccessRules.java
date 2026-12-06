@@ -38,8 +38,9 @@ public final class AccessRules {
     /** Phase-1 table; Phases 2-3 append rows here (more specific rows first). */
     private static final List<Rule> PROTECTED = List.of(
             rule(HttpMethod.GET, "/api/auth/me", ADMIN, PROPRIETARIO),
-            rule(null, "/api/unidades/**", ADMIN)
-            // Phase 2/3 e.g.: rule(POST, "/api/notificacoes", ADMIN), rule(GET, "/api/notificacoes/**", ADMIN, PROPRIETARIO) ...
+            rule(null, "/api/unidades/**", ADMIN),
+            // literal /minhas BEFORE /{id}: otherwise {id} would swallow "minhas"
+            rule(HttpMethod.GET, "/api/notificacoes/minhas", PROPRIETARIO)
     );
 
     public static boolean isPublic(HttpMethod m, String rawPath) {
