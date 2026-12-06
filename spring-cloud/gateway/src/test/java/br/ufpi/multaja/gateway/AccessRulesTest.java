@@ -68,4 +68,28 @@ class AccessRulesTest {
         assertThat(allowed(HttpMethod.GET, "/internal/unidades/1", ADMIN)).isFalse();
         assertThat(allowed(HttpMethod.GET, "/internal/unidades/1", PROPRIETARIO)).isFalse();
     }
+
+    @Test
+    void submittingADisputeIsOwnerOnly() {
+        assertThat(allowed(HttpMethod.POST, "/api/contestacoes", PROPRIETARIO)).isTrue();
+        assertThat(allowed(HttpMethod.POST, "/api/contestacoes", ADMIN)).isFalse();
+    }
+
+    @Test
+    void readingTheDisputeOfANotificationIsAllowedForBothRoles() {
+        assertThat(allowed(HttpMethod.GET, "/api/contestacoes/notificacao/7", ADMIN)).isTrue();
+        assertThat(allowed(HttpMethod.GET, "/api/contestacoes/notificacao/7", PROPRIETARIO)).isTrue();
+    }
+
+    @Test
+    void strayDisputePathsAndInternalEndpointsAreDeniedForEveryRole() {
+        for (String role : new String[] {ADMIN, PROPRIETARIO}) {
+            assertThat(allowed(HttpMethod.GET, "/api/contestacoes", role)).as("list " + role).isFalse();
+            assertThat(allowed(HttpMethod.POST, "/api/contestacoes/notificacao/7", role)).as("POST by notificacao " + role).isFalse();
+            assertThat(allowed(HttpMethod.GET, "/api/contestacoes/5", role)).as("GET by id " + role).isFalse();
+            assertThat(allowed(HttpMethod.GET, "/api/contestacoes/notificacao/", role)).as("empty id " + role).isFalse();
+            assertThat(allowed(HttpMethod.POST, "/api/contestacoes/", role)).as("trailing slash " + role).isFalse();
+            assertThat(allowed(HttpMethod.POST, "/internal/notificacoes/5/contestar", role)).as("internal " + role).isFalse();
+        }
+    }
 }
