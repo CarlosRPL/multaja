@@ -6,6 +6,7 @@ import AdminNotifications from './pages/AdminNotifications.jsx'
 import Login from './pages/Login.jsx'
 import NewNotification from './pages/NewNotification.jsx'
 import OwnerHome from './pages/OwnerHome.jsx'
+import OwnerNotificationDetail from './pages/OwnerNotificationDetail.jsx'
 
 export default function App() {
   return (
@@ -23,6 +24,7 @@ export default function App() {
           <Route element={<RequireRole perfil="PROPRIETARIO" />}>
             <Route path="/proprietario">
               <Route index element={<OwnerHome />} />
+              <Route path="notificacoes/:id" element={<OwnerNotificationDetail />} />
               <Route path="*" element={<Navigate to="/proprietario" replace />} />
             </Route>
           </Route>

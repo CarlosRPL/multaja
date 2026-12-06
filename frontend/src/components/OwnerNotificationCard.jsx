@@ -1,13 +1,22 @@
+import { Link } from 'react-router'
 import { formatDate, statusLabel } from '../lib/notificacao.js'
 import StatusBadge from './StatusBadge.jsx'
 
 // Plain React text only (auto-escaped): descricao is admin-authored free text shown to owners.
 export default function OwnerNotificationCard({ notificacao }) {
-  const { tipoInfracaoNome, status, unidadeCodigo, dataOcorrencia, descricao } = notificacao
+  const { id, tipoInfracaoNome, status, unidadeCodigo, dataOcorrencia, descricao } = notificacao
   return (
-    <article className="rounded-lg border border-line bg-panel p-4 sm:p-6">
+    <article className="relative rounded-lg border border-line bg-panel p-4 hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent sm:p-6">
       <div className="flex items-start justify-between gap-2">
-        <h2 className="text-xl leading-[1.2] font-semibold break-words">{tipoInfracaoNome}</h2>
+        <h2 className="text-xl leading-[1.2] font-semibold break-words">
+          <Link
+            to={`/proprietario/notificacoes/${id}`}
+            className="after:absolute after:inset-0 focus-visible:outline-none"
+          >
+            {tipoInfracaoNome}
+            <span className="sr-only"> (abrir detalhes da notificação)</span>
+          </Link>
+        </h2>
         <StatusBadge status={statusLabel(status)} />
       </div>
       <dl className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-4">

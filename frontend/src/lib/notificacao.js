@@ -44,3 +44,19 @@ export function formatDateTime(isoInstant) {
 // Today as yyyy-MM-dd in America/Fortaleza (en-CA formats as ISO date).
 export const todayFortaleza = () =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Fortaleza' }).format(new Date())
+
+export const DISPUTA_LABEL = {
+  AGUARDANDO_ANALISE: 'Aguardando análise',
+  ACEITA: 'Aceita',
+  REJEITADA: 'Rejeitada',
+}
+
+export const disputaStatusLabel = (code) => DISPUTA_LABEL[code] ?? code
+
+// Why the owner cannot dispute, from the server's motivoBloqueio. The browser never recomputes the deadline.
+export function motivoBloqueioTexto(motivo, prazoLimite) {
+  if (motivo === 'PRAZO_ENCERRADO') return `Prazo encerrado em ${formatDate(prazoLimite)}`
+  if (motivo === 'JA_CONTESTADA') return 'Esta notificação já foi contestada'
+  if (motivo === 'ENCERRADA') return 'Notificação encerrada'
+  return 'Não é possível contestar esta notificação'
+}

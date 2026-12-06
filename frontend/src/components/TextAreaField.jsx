@@ -1,5 +1,17 @@
-export default function TextAreaField({ id, label, error, ref, className = '', counter, ...rest }) {
+export default function TextAreaField({
+  id,
+  label,
+  error,
+  ref,
+  className = '',
+  counter,
+  helper,
+  maxLength = 1000,
+  ...rest
+}) {
   const errorId = `${id}-error`
+  const helperId = `${id}-helper`
+  const describedBy = [helper ? helperId : null, error ? errorId : null].filter(Boolean).join(' ')
   return (
     <div className={className}>
       <label htmlFor={id} className="mb-1 block text-sm font-semibold">
@@ -8,8 +20,9 @@ export default function TextAreaField({ id, label, error, ref, className = '', c
       <textarea
         id={id}
         ref={ref}
+        maxLength={maxLength}
         aria-invalid={error ? 'true' : undefined}
-        aria-describedby={error ? errorId : undefined}
+        aria-describedby={describedBy || undefined}
         className={`min-h-[120px] w-full resize-y rounded-[6px] border bg-panel px-3 py-2 text-base disabled:cursor-not-allowed disabled:opacity-60 ${
           error ? 'border-danger' : 'border-line'
         }`}
@@ -18,10 +31,15 @@ export default function TextAreaField({ id, label, error, ref, className = '', c
       {counter !== undefined ? (
         <p
           className={`mt-1 text-right text-sm font-semibold ${
-            counter >= 1000 ? 'text-danger-ink' : 'text-ink-muted'
+            counter >= maxLength ? 'text-danger-ink' : 'text-ink-muted'
           }`}
         >
-          {counter}/1000
+          {counter}/{maxLength}
+        </p>
+      ) : null}
+      {helper ? (
+        <p id={helperId} className="mt-1 text-sm font-semibold text-ink-muted">
+          {helper}
         </p>
       ) : null}
       {error ? (

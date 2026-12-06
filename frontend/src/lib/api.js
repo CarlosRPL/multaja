@@ -74,3 +74,36 @@ export function listarNotificacoes({ unidadeId, status } = {}, signal) {
 }
 
 export const criarNotificacao = (body) => api('/notificacoes', { method: 'POST', body })
+
+// Ids go into URL paths: 1-18 digits only. A longer number overflows Long server-side and answers 400 instead of 404.
+export const idValido = (id) => /^\d{1,18}$/.test(String(id ?? ''))
+
+const isPlainObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
+
+// Single-object endpoints always answer a JSON object: anything else is a broken contract.
+async function apiObject(path, options) {
+  const data = await api(path, options)
+  if (!isPlainObject(data)) throw new ApiError(0, null)
+  return data
+}
+
+export const obterNotificacao = (id, signal) => apiObject(`/notificacoes/${id}`, { signal })
+
+// 404 is the expected "no dispute" answer (or a dispute of another owner): null, not a failure.
+export async function obterContestacaoPorNotificacao(id, signal) {
+  try {
+    return await apiObject(`/contestacoes/notificacao/${id}`, { signal })
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null
+    throw err
+  }
+}
+
+export const criarContestacao = ({ notificacaoId, texto }) =>
+  api('/contestacoes', { method: 'POST', body: { notificacaoId, texto } })
+
+export const aceitarContestacao = (id, { justificativa } = {}) =>
+  api(`/contestacoes/${id}/aceitar`, { method: 'POST', body: { justificativa: justificativa ?? null } })
+
+export const rejeitarContestacao = (id, { justificativa }) =>
+  api(`/contestacoes/${id}/rejeitar`, { method: 'POST', body: { justificativa } })
