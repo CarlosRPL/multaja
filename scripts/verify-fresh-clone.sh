@@ -8,18 +8,28 @@
 #             volumes kept), starts the clone as the throwaway Compose project multaja-fresh-clone with `up --build`,
 #             runs the clone's own grading scripts (smoke-phase1, smoke-phase3 --fresh, smoke-phase4, run-postman,
 #             demo-resiliencia), then removes ONLY that project and restarts the dev stack, even on failure.
-# GATEWAY_PORT defaults to 8080 (same value for dev and the clone). Logs go to build/fresh-clone-*.log.
+# GATEWAY_PORT: an exported value wins, then GATEWAY_PORT in the repo .env, then 8080 (same value for dev and the clone).
+# The dev stack is always addressed with an explicit -p <DEV_PROJECT> (COMPOSE_PROJECT_NAME or "multaja").
+# Logs go to build/fresh-clone-*.log.
 # Never pushes anything. Final line: FRESH CLONE: ALL CHECKS PASSED
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 LOGS="$REPO/build"
 PROJECT=multaja-fresh-clone
-if [ -z "$PROJECT" ] || [ "$PROJECT" = "multaja" ]; then
-  echo "FATAL: refusing to run: PROJECT must be the throwaway project, never the dev project" >&2
+# The dev project is whatever the user's environment selects; it is captured once and used for every dev action.
+DEV_PROJECT="${COMPOSE_PROJECT_NAME:-multaja}"
+if [ -z "$PROJECT" ] || [ "$PROJECT" = "$DEV_PROJECT" ]; then
+  echo "FATAL: refusing to run: the throwaway project must differ from the dev project ($DEV_PROJECT)" >&2
   exit 2
 fi
-export GATEWAY_PORT="${GATEWAY_PORT:-8080}"
+# Respect an existing GATEWAY_PORT (environment first, then the repo .env); Compose gives the shell precedence over .env.
+if [ -z "${GATEWAY_PORT:-}" ] && [ -f "$REPO/.env" ]; then
+  GATEWAY_PORT=$(sed -n 's/^[[:space:]]*GATEWAY_PORT=//p' "$REPO/.env" | tail -n 1 | tr -d "\"' \r")
+fi
+: "${GATEWAY_PORT:=8080}"
+export GATEWAY_PORT
+unset COMPOSE_PROJECT_NAME
 
 RAPIDO=0
 URL="https://github.com/CarlosRPL/multaja.git"
@@ -41,7 +51,8 @@ check() {
   if "$@" >/dev/null 2>&1; then echo "PASS: $name"; else echo "FAIL: $name"; FAILS=$((FAILS + 1)); fi
 }
 expect_eq() { [ "$1" = "$2" ]; }
-dq() { (cd "$REPO" && env -u COMPOSE_PROJECT_NAME docker compose exec -T "$1-db" psql -U "$1" -d "$1" -tAc "$2" 2>/dev/null | tr -d '[:space:]'); }
+dev_dc() { (cd "$REPO" && docker compose -p "$DEV_PROJECT" "$@"); }
+dq() { (cd "$REPO" && docker compose -p "$DEV_PROJECT" exec -T "$1-db" psql -U "$1" -d "$1" -tAc "$2" 2>/dev/null | tr -d '[:space:]'); }
 dev_counts() { echo "$(dq notificacao 'select count(*) from notificacao')/$(dq contestacao 'select count(*) from contestacao')/$(dq usuario 'select count(*) from usuario')"; }
 
 DEV_BEFORE=""
@@ -58,7 +69,7 @@ cleanup() {
   fi
   rm -rf "$TMP"
   unset COMPOSE_PROJECT_NAME
-  if (cd "$REPO" && docker compose up -d --wait --wait-timeout 300 >/dev/null 2>&1); then
+  if dev_dc up -d --wait --wait-timeout 300 >/dev/null 2>&1; then
     local after
     after=$(dev_counts)
     if [ -n "$DEV_BEFORE" ] && [ "$DEV_BEFORE" = "$after" ]; then
@@ -146,7 +157,7 @@ echo "== Throwaway project $PROJECT (dev stack stopped, volumes kept) =="
 DEV_BEFORE=$(dev_counts)
 trap cleanup EXIT
 check "dev row counts were readable before stopping ($DEV_BEFORE)" test -n "$DEV_BEFORE" -a "$DEV_BEFORE" != "//"
-(cd "$REPO" && docker compose stop >/dev/null 2>&1)
+dev_dc stop >/dev/null 2>&1
 if (cd "$CLONE" && docker compose -p "$PROJECT" up --build -d --wait --wait-timeout 420) >"$LOGS/fresh-clone-up.log" 2>&1; then
   echo "PASS: $PROJECT started healthy from the clone with up --build"
 else
