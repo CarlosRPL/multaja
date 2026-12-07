@@ -70,13 +70,14 @@ Cada serviço lê somente o próprio banco (sem chaves estrangeiras entre bancos
 
 **Modelo de segurança**
 
-- O JWT (HS256, claims `sub` e `role`) é emitido pelo `usuario-service` e validado **apenas no gateway**.
+- O JWT (HS256, claims `sub`, `perfil` e `nome`) é emitido pelo `usuario-service` e validado **apenas no gateway**; o gateway repassa o valor de `perfil` aos serviços no cabeçalho `X-User-Role`.
 - O gateway remove qualquer `X-User-Id` / `X-User-Role` enviado pelo cliente e injeta os valores do token; os serviços confiam nesses cabeçalhos porque só o gateway os alcança.
-- Tabela de papéis com negação por padrão (qualquer rota sem regra responde 403):
+- Tabela de papéis com negação por padrão: sem token, 401; perfil sem permissão, 403; rota roteada sem regra, negada para todos os perfis (403); caminho sem rota no gateway (por exemplo `/internal/**`), 404:
 
 | Rota | Papel |
 |------|-------|
 | `POST /api/auth/login` | pública (sem token) |
+| `GET /v3/api-docs/usuario`, `/v3/api-docs/notificacao`, `/v3/api-docs/contestacao` | públicas (sem token; três linhas exatas, sem curinga) |
 | `GET /api/auth/me` | ADMIN, PROPRIETARIO |
 | `/api/unidades/**`, `/api/tipos-infracao`, `POST /api/notificacoes`, `GET /api/notificacoes` | ADMIN |
 | `GET /api/notificacoes/minhas` | PROPRIETARIO |
@@ -85,6 +86,7 @@ Cada serviço lê somente o próprio banco (sem chaves estrangeiras entre bancos
 | `GET /api/contestacoes/notificacao/{id}` | ADMIN, PROPRIETARIO |
 | `POST /api/contestacoes/{id}/aceitar` e `/rejeitar` | ADMIN |
 
+- Atendidos pelo próprio gateway, antes do filtro JWT e por desenho do springdoc: `/swagger-ui*`, `/v3/api-docs` (documento do próprio gateway, sem caminhos), `/v3/api-docs/swagger-config`, `/webjars/**` e `/actuator/health`. Nenhum deles expõe dados de negócio.
 - Somente as portas 3000, 8080 (`GATEWAY_PORT`) e 127.0.0.1:8761 são publicadas no host; serviços e bancos só existem na rede interna do Compose.
 - Os endpoints `/internal/**` (chamadas entre serviços) não têm rota nem regra no gateway e ficam inacessíveis de fora.
 - O isolamento entre proprietários é verificado de novo dentro dos serviços: a notificação de outro proprietário responde 404, igual a um id inexistente.
@@ -259,7 +261,7 @@ Os scripts de fumaça verificam o sistema em execução (todos terminam com a li
 | `scripts/smoke-phase4.sh` | Documentação da API pelo gateway (somente leitura) | `SMOKE PHASE 4: ALL CHECKS PASSED` | - |
 | `scripts/verify-fresh-seed.sh` | Que o seed funciona a partir de volumes vazios e que cada serviço lê só o próprio banco | `FRESH SEED: ALL CHECKS PASSED` | - |
 
-Os scripts das fases 2 e 3 chamam a API por `http://localhost:3000/api` (a origem do navegador); os das fases 1 e 4 (e a checagem de `/internal/**` da fase 3) falam direto com o gateway e respeitam `GATEWAY_PORT`. Exemplos:
+Os scripts das fases 2 e 3 chamam a API por `http://localhost:3000/api` (a origem do navegador); o da fase 4 (e a checagem de `/internal/**` da fase 3) fala direto com o gateway e respeita `GATEWAY_PORT`; o da fase 1 chama quase tudo pela origem do navegador (`http://localhost:3000`) e usa `GATEWAY_PORT` só nas checagens do gateway e das portas. Exemplos:
 
 ```bash
 bash scripts/smoke-phase1.sh
@@ -281,7 +283,7 @@ bash scripts/verify-fresh-clone.sh              # modo completo, termina com FRE
 bash scripts/verify-fresh-clone.sh [--rapido] [url]   # url opcional (padrão: o repositório acima)
 ```
 
-- `scripts/pre-push-check.sh` só lê (sem rede): confere que a branch é `master` e a árvore está limpa, que não há segredo (chaves privadas, tokens, JWTs) na árvore nem no histórico, que nenhum PDF, DOCX, `.env` ou chave está versionado, que `*.pdf`, `*.docx` e `.env` continuam ignorados, que os commits não têm trailer `Co-Authored-By` nem menção a assistente, que o Postman só usa tokens-modelo e que o `origin` é o repositório esperado. Qualquer linha `FAIL:` significa: não publique. Publicação posterior: `bash scripts/pre-push-check.sh && git push origin master` (somente `master`).
+- `scripts/pre-push-check.sh` só lê (sem rede): confere que a branch é `master` e a árvore está limpa, que não há segredo (chaves privadas, tokens, JWTs) na árvore nem no histórico, que nenhum PDF, DOCX, `.env` (exceto `.env.example`) ou chave está versionado, inclusive com nomes não ASCII, que `*.pdf`, `*.docx` e `.env` continuam ignorados, que os commits não têm trailers de coautoria, que só os arquivos ocultos da lista permitida estão versionados (e nenhum padrão proibido local, lido de um arquivo não versionado em `.git/info/`, aparece nos commits nem na árvore), que o Postman só usa tokens-modelo e que o `origin` é o repositório esperado. Qualquer linha `FAIL:` significa: não publique. Publicação posterior: `bash scripts/pre-push-check.sh && git push origin master` (somente `master`).
 - `scripts/verify-fresh-clone.sh --rapido` clona o GitHub num diretório temporário e confere que o clone é igual à `master` local, que não traz PDF/DOCX/`.env`, que `gradlew` e os scripts são executáveis, que o `docker compose config` é válido e que `./gradlew build -x test` compila. Não toca em nenhum contêiner.
 - O modo completo roda também `./gradlew build` com todos os testes (testes de integração incluídos, nenhum ignorado), **para a sua stack atual** (contêineres parados, volumes mantidos), sobe o clone como o projeto descartável `multaja-fresh-clone` com `up --build` e executa os scripts do próprio clone (`smoke-phase1`, `smoke-phase3 --fresh`, `smoke-phase4`, `run-postman`, `demo-resiliencia`). No fim remove somente esse projeto e religa a sua stack, mesmo em caso de falha, e confere que as contagens de linhas dos seus bancos não mudaram. Os volumes da sua stack nunca são apagados. Precisa de espaço em disco para uma segunda build das imagens e leva vários minutos; os logs ficam em `build/fresh-clone-*.log`.
 
