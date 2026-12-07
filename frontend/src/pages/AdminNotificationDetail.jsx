@@ -133,7 +133,7 @@ export default function AdminNotificationDetail() {
         // The global handler clears the session and redirects to /login.
       } else if (err.status === 409) {
         setPainel(null)
-        setAvisoPagina({ variant: 'info', texto: MSG_409 })
+        setAvisoPagina({ variant: 'info', texto: serverMessage(err) ?? MSG_409 })
         recarregar({ silent: true })
       } else if (err.status === 503) {
         setErroPainel(serverMessage(err) ?? MSG_503)
