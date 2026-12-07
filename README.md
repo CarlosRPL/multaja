@@ -167,3 +167,216 @@ bash scripts/smoke-phase3.sh
 ```
 
 Ele termina com `SMOKE PHASE 3: ALL CHECKS PASSED` (veja a seção "Testes" para as demais verificações).
+
+## Documentação da API (Swagger)
+
+Com o sistema no ar, abra http://localhost:8080/swagger-ui.html (a porta é `GATEWAY_PORT`). A página agrega a documentação dos três serviços: use o seletor no topo para alternar entre `usuario-service`, `notificacao-service` e `contestacao-service`; cada um lista os seus endpoints `/api/...` (os endpoints `/internal/**` ficam fora da documentação).
+
+Para testar uma rota protegida:
+
+1. No `usuario-service`, abra `POST /api/auth/login`, clique em "Try it out" e envie `{"email":"admin@multaja.com","senha":"admin123"}`; copie o valor do campo `token`.
+2. Clique em "Authorize", cole o token e confirme.
+3. Use "Try it out" em qualquer rota (por exemplo `GET /api/auth/me` ou, no `notificacao-service`, `GET /api/notificacoes`): as chamadas passam pelo gateway, com as mesmas regras de papel da aplicação.
+
+O mesmo login por linha de comando:
+
+```bash
+curl -s -X POST http://localhost:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"admin@multaja.com","senha":"admin123"}'
+```
+
+Detalhes:
+
+- Os documentos OpenAPI brutos ficam em `http://localhost:8080/v3/api-docs/usuario`, `http://localhost:8080/v3/api-docs/notificacao` e `http://localhost:8080/v3/api-docs/contestacao` (públicos, sem token).
+- A documentação existe somente na porta do gateway (não em `:3000`). Cada serviço também tem o seu Swagger UI na porta interna (8081, 8082, 8083), alcançável apenas de dentro da rede do Compose.
+- Com o `notificacao-service` parado, o documento dele responde 503 pelo gateway.
+- A configuração do agregador está em `spring-cloud/gateway/src/main/resources/application.yml`.
+
+Verificação automática (somente leitura; não cria dados):
+
+```bash
+bash scripts/smoke-phase4.sh
+```
+
+Termina com `SMOKE PHASE 4: ALL CHECKS PASSED`.
+
+## Postman
+
+Para replicar todas as rotas no Postman, importe `postman/MultaJa.postman_collection.json` e `postman/MultaJa.postman_environment.json` (a variável `baseUrl` aponta para http://localhost:8080; ajuste se usar outra `GATEWAY_PORT`) e execute a coleção inteira no Runner, na ordem. A coleção tem sete pastas:
+
+| Pasta | O que comprova |
+|-------|----------------|
+| Auth | Login do administrador, de João e de Maria e `GET /api/auth/me` de cada um |
+| Admin | Tipos de infração, unidades, registro de notificações, lista, filtros por unidade e por status e detalhe |
+| Proprietário | Minhas notificações, detalhe, envio de contestações (N1 e N2) e a contestação visível ao próprio João |
+| Admin - análise | Detalhe da notificação contestada e da contestação, rejeição de N1 com justificativa e aceite de N2 |
+| Proprietário - resultado | O resultado e a justificativa de N1 e N2 visíveis para João |
+| Erros esperados | 401 (senha errada, sem token, token inválido), 403 (papel errado), 404 (isolamento: Maria não lê nem contesta o que é de João; notificação inexistente; `/internal/**` não exposto), 409 (segunda contestação, resposta repetida), 400 (justificativa em branco ou ausente, cadastro vazio) e 422 (Maria contesta fora do prazo) |
+| Documentação | Os três documentos OpenAPI servidos pelo gateway |
+
+Os tokens são capturados automaticamente pelos testes de login (nada fica salvo no arquivo). Cada execução cria as próprias notificações e contestações e as encerra ao final, então a coleção pode ser repetida. Não exporte a coleção do Postman depois de uma execução com valores atuais salvos, para não gravar tokens no arquivo.
+
+Sem instalar nada, um comando executa a coleção com o newman 6.1.3 em Docker (usa `--network host`, que funciona em Linux; em macOS/Windows com Docker Desktop, use o app do Postman):
+
+```bash
+bash scripts/run-postman.sh
+```
+
+Termina com `POSTMAN: ALL REQUESTS PASSED` (54 requisições e 93 asserções, 0 falhas). Se o sistema acabou de subir, o script aquece a stack antes de rodar.
+
+Os dois arquivos são gerados por `postman/gerar_colecao.py`; para regerar ou validar (formato, rotas obrigatórias, ausência de tokens):
+
+```bash
+python3 postman/gerar_colecao.py
+python3 postman/gerar_colecao.py --check
+```
+
+## Testes
+
+```bash
+./gradlew test
+```
+
+Roda os testes unitários das regras de negócio (prazo de contestação em D, D+5 e D+6, uma única contestação por notificação, transições de status, justificativa obrigatória na rejeição, regras do gateway) e os testes de integração em PostgreSQL 17 reais via Testcontainers, com o Flyway e `ddl-auto=validate` de verdade. Os testes de integração ficam no `test` normal do Gradle:
+
+| Classe | Testes | O que cobre |
+|--------|--------|-------------|
+| `microservices/usuario-service/src/test/java/br/ufpi/multaja/usuario/UsuarioApiIT.java` | 6 | Login de administrador e proprietário, senha errada (401), `/api/auth/me`, `/api/unidades` (200 para ADMIN, 403 para PROPRIETARIO) e o documento OpenAPI |
+| `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/NotificacaoApiIT.java` | 5 | Registro (201, Pendente, proprietário da unidade), filtros, isolamento do proprietário (404 igual a id inexistente), 403 de proprietário na lista do administrador e o documento OpenAPI |
+| `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/ContestacaoApiIT.java` | 3 | Contestação (201), duplicada (409), outro proprietário (404), aceite, rejeição com e sem justificativa e o documento OpenAPI sem rotas `/internal` |
+| `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/ContestacaoRollbackIT.java` | 8 | Rollback e concorrência no PostgreSQL real: toda falha remota desfaz a contestação, duas contestações simultâneas dão um sucesso e um 409, queda ao encerrar não deixa a análise pela metade |
+
+Sem Docker em execução, os testes de integração são **ignorados** (não falham), então o `./gradlew test` fica verde, mas esses testes não provam nada; deixe o Docker ligado para executá-los. Os testes do frontend (funções puras de `frontend/src/lib/`) rodam com `node --test frontend/src/lib/api.test.js frontend/src/lib/notificacao.test.js`.
+
+Os scripts de fumaça verificam o sistema em execução (todos terminam com a linha indicada):
+
+| Script | O que verifica | Linha final | Opções |
+|--------|----------------|-------------|--------|
+| `scripts/smoke-phase1.sh` | Saúde dos contêineres, portas publicadas, registro no Eureka, login, rotas do SPA, 401/403 e proteção contra cabeçalhos forjados | `SMOKE PHASE 1: ALL CHECKS PASSED` | - |
+| `scripts/smoke-phase2.sh` | Registro de notificação, lista e filtros do administrador, visão e isolamento do proprietário | `SMOKE PHASE 2: ALL CHECKS PASSED` | `--resilience` (para o `usuario-service`, confirma 503 e recuperação) |
+| `scripts/smoke-phase3.sh` | Fluxo completo de contestação: envio, prazo, uma por notificação, aceite, rejeição e isolamento | `SMOKE PHASE 3: ALL CHECKS PASSED` | `--fresh` (asserções estritas do seed, só valem em volume intocado), `--resilience` (para o `notificacao-service`) |
+| `scripts/smoke-phase4.sh` | Documentação da API pelo gateway (somente leitura) | `SMOKE PHASE 4: ALL CHECKS PASSED` | - |
+| `scripts/verify-fresh-seed.sh` | Que o seed funciona a partir de volumes vazios e que cada serviço lê só o próprio banco | `FRESH SEED: ALL CHECKS PASSED` | - |
+
+Os scripts das fases 2 e 3 chamam a API por `http://localhost:3000/api` (a origem do navegador); os das fases 1 e 4 (e a checagem de `/internal/**` da fase 3) falam direto com o gateway e respeitam `GATEWAY_PORT`. Exemplos:
+
+```bash
+bash scripts/smoke-phase1.sh
+bash scripts/smoke-phase2.sh --resilience
+bash scripts/smoke-phase3.sh --fresh --resilience
+bash scripts/verify-fresh-seed.sh
+```
+
+O `verify-fresh-seed.sh` prova o seed num projeto Compose descartável (`multaja-fresh`, volumes vazios) sem apagar os seus volumes: ele para a stack atual (contêineres parados, volumes mantidos), sobe o projeto descartável, confere os dados, remove somente esse projeto e religa a stack original. Leva alguns minutos e usa a mesma porta do gateway.
+
+## Demonstração de resiliência
+
+Mostra o circuit breaker (Resilience4j) do `contestacao-service` protegendo a chamada Feign ao `notificacao-service`:
+
+```bash
+bash scripts/demo-resiliencia.sh
+```
+
+Para uma apresentação ao vivo, adicione `--pausar` (espera Enter antes de cada passo quando há um terminal):
+
+```bash
+bash scripts/demo-resiliencia.sh --pausar
+```
+
+O script narra os passos em português e termina com `DEMO RESILIENCIA: CONCLUIDA`:
+
+| Passo | O que acontece |
+|-------|----------------|
+| 0 e 1 | Confere que a stack está pronta e registra uma notificação nova para o Apto 101 (João) |
+| 2 | Estado do breaker antes da queda: `CLOSED` |
+| 3 | Para o `notificacao-service` |
+| 4 | João tenta contestar: a resposta é 503 com a mensagem "Serviço de notificações indisponível, tente novamente." e nada é gravado (falha fechada). A primeira resposta é imediata; as chamadas seguintes insistem para contar falhas |
+| 5 | O breaker está `OPEN`: após 4 falhas (janela de 4 chamadas, limite de 50%), as demais chamadas são barradas sem tocar na rede |
+| 6 | Religa o `notificacao-service` e espera ele ficar saudável |
+| 7 | Repete a contestação até funcionar (o Eureka precisa registrar o serviço e o breaker espera 10 s aberto): recuperação com 201, em geral entre 2 e 7 tentativas com 2 s de intervalo |
+| 8 | O administrador aceita a contestação (nova chamada ao `notificacao-service`, que fecha a janela de teste do breaker) |
+
+O estado final impresso do breaker é `CLOSED` ou `HALF_OPEN`, conforme o tempo (o breaker passa por `HALF_OPEN` antes de fechar); o script o mostra, mas não o exige. O script **sempre religa o `notificacao-service`** ao terminar, mesmo se um passo falhar, e cria uma notificação e uma contestação por execução.
+
+Equivalente manual, com a stack no ar:
+
+```bash
+docker compose stop notificacao-service
+docker compose exec -T contestacao-service curl -s http://127.0.0.1:8083/actuator/circuitbreakers
+docker compose start notificacao-service
+```
+
+Entre uma e outra, faça uma contestação pela interface como João: aparece "Serviço de notificações indisponível, tente novamente.". O endpoint `/actuator/circuitbreakers` só existe na porta interna dos serviços (o gateway responde 404 e nenhuma porta de serviço é publicada).
+
+Variante da Fase 2, no registro de notificações (breaker `usuario` do `notificacao-service`):
+
+```bash
+docker compose stop usuario-service
+docker compose exec -T notificacao-service curl -s http://127.0.0.1:8082/actuator/circuitbreakers
+docker compose start usuario-service
+```
+
+Com o `usuario-service` parado, "Registrar notificação" mostra "Serviço de usuários indisponível, tente novamente." e nada é salvo. Os equivalentes automatizados, que também religam o serviço ao final:
+
+```bash
+bash scripts/smoke-phase2.sh --resilience
+bash scripts/smoke-phase3.sh --resilience
+```
+
+## Reiniciar os dados de demonstração
+
+Os seeds do Flyway rodam uma única vez por volume. Para voltar ao estado inicial (isso apaga os dados criados pelos scripts, pelo Postman e pelo uso manual):
+
+```bash
+docker compose down -v
+docker compose up --build
+```
+
+Nunca edite migrations já aplicadas; crie uma nova versão.
+
+## Limitações conhecidas
+
+- **Prazo D+5 inclusivo, em America/Fortaleza.** "5 dias corridos após o registro" foi lido como: o dia D do registro (no fuso America/Fortaleza, nunca a data UTC) mais 5, com o último dia permitido sendo D+5. É uma interpretação **a confirmar com o professor**; trocar para outra leitura é uma alteração de uma linha em `DIAS` ou na comparação de `PrazoContestacao` (`microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/service/PrazoContestacao.java`). A mensagem de prazo vencido é "O prazo para contestar terminou em dd/MM/yyyy.".
+- **Resposta perdida após aplicar.** Se o `notificacao-service` aplicar a contestação (`/internal/notificacoes/{id}/contestar`) mas a resposta ou o commit local do `contestacao-service` se perder, a notificação pode ficar Contestada sem uma contestação correspondente. Se o proprietário repetir o mesmo `POST /api/contestacoes` (pela API ou pelo Postman), a repetição é reconhecida como transição já aplicada e a contestação é gravada; mas, como a notificação já aparece como Contestada, a tela não oferece nova tentativa, e não existe rotina de reconciliação automática (transação distribuída ou saga ficam fora do escopo). Uma falha *antes* de aplicar não deixa nada pela metade: a contestação local é desfeita.
+- **Segredos públicos.** O segredo JWT e as senhas dos bancos são valores públicos de demonstração (veja "Segredos de desenvolvimento").
+- **Os scripts adicionam dados.** Os scripts de fumaça, o Postman e a demonstração de resiliência criam notificações e contestações no volume; use "Reiniciar os dados de demonstração" para limpar.
+- **Datas do seed relativas ao primeiro start.** As notificações 1 a 4 saem do prazo alguns dias depois do primeiro `docker compose up` do volume.
+- **Swagger só na porta do gateway.** Não existe em `:3000`; os Swagger UIs dos serviços só são alcançáveis dentro da rede do Compose.
+- **newman com `--network host`.** O `bash scripts/run-postman.sh` funciona em Linux; em macOS/Windows use o app do Postman com os arquivos da pasta `postman/`.
+- **Overlay de debug fora do gateway.** O `docker-compose.debug.yml` publica portas de serviços e bancos e contorna o gateway; não é para a demonstração nem para a avaliação.
+- **Testes de integração sem Docker.** São ignorados, não executados, quando o Docker não está acessível.
+
+## Mapa de requisitos
+
+| Requisito | O que o sistema faz | Endpoint(s) | Backend | Tela | Testes |
+|-----------|---------------------|-------------|---------|------|--------|
+| RF-A01 | Login do administrador com e-mail e senha; JWT com papel ADMIN; credenciais inválidas retornam 401 | `POST /api/auth/login`, `GET /api/auth/me` | `microservices/usuario-service/src/main/java/br/ufpi/multaja/usuario/controller/AuthController.java`, `microservices/usuario-service/src/main/java/br/ufpi/multaja/usuario/service/AuthService.java`, `microservices/usuario-service/src/main/java/br/ufpi/multaja/usuario/service/JwtService.java`, `spring-cloud/gateway/src/main/java/br/ufpi/multaja/gateway/JwtAuthGlobalFilter.java` | `frontend/src/pages/Login.jsx` | `microservices/usuario-service/src/test/java/br/ufpi/multaja/usuario/service/AuthServiceTest.java`, `microservices/usuario-service/src/test/java/br/ufpi/multaja/usuario/UsuarioApiIT.java`, `spring-cloud/gateway/src/test/java/br/ufpi/multaja/gateway/JwtAuthGlobalFilterTest.java` |
+| RF-A02 | Registra notificação (unidade, tipo de infração, descrição, data da ocorrência) com status Pendente, ligada ao proprietário da unidade | `GET /api/unidades`, `GET /api/tipos-infracao`, `POST /api/notificacoes` | `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/controller/NotificacaoController.java`, `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/service/NotificacaoService.java`, `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/client/UsuarioGateway.java`, `microservices/usuario-service/src/main/java/br/ufpi/multaja/usuario/controller/UnidadeController.java` | `frontend/src/pages/NewNotification.jsx` | `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/service/NotificacaoServiceTest.java`, `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/controller/NotificacaoWebTest.java`, `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/NotificacaoApiIT.java` |
+| RF-A03 | Lista todas as notificações com filtro por unidade e por status, mostrando unidade, tipo, data, status e indicador de contestação em aberto | `GET /api/notificacoes` | `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/controller/NotificacaoController.java`, `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/repository/NotificacaoRepository.java` | `frontend/src/pages/AdminNotifications.jsx` | `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/service/NotificacaoServiceTest.java`, `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/NotificacaoApiIT.java` |
+| RF-A04 | Abre uma notificação e vê todos os dados e a contestação associada (texto, data de envio, status) | `GET /api/notificacoes/{id}`, `GET /api/contestacoes/notificacao/{id}` | `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/controller/NotificacaoController.java`, `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/controller/ContestacaoController.java`, `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/service/ContestacaoService.java` | `frontend/src/pages/AdminNotificationDetail.jsx` | `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/controller/ContestacaoWebTest.java`, `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/controller/NotificacaoWebTest.java` |
+| RF-A05 | Aceita a contestação (justificativa opcional) ou a rejeita (justificativa obrigatória); a notificação passa a Encerrada; responder duas vezes retorna 409 | `POST /api/contestacoes/{id}/aceitar`, `POST /api/contestacoes/{id}/rejeitar` | `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/controller/ContestacaoController.java`, `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/service/ContestacaoService.java`, `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/controller/InternalNotificacaoController.java` | `frontend/src/pages/AdminNotificationDetail.jsx` | `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/service/ContestacaoServiceTest.java`, `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/ContestacaoApiIT.java` |
+| RF-P01 | Login do proprietário; o JWT carrega a identidade (`sub`) que o gateway repassa em `X-User-Id` e que restringe o acesso às próprias unidades | `POST /api/auth/login`, `GET /api/auth/me` | `microservices/usuario-service/src/main/java/br/ufpi/multaja/usuario/controller/AuthController.java`, `spring-cloud/gateway/src/main/java/br/ufpi/multaja/gateway/AccessRules.java`, `spring-cloud/gateway/src/main/java/br/ufpi/multaja/gateway/JwtAuthGlobalFilter.java`, `util/src/main/java/br/ufpi/multaja/util/UserContext.java` | `frontend/src/pages/Login.jsx` | `spring-cloud/gateway/src/test/java/br/ufpi/multaja/gateway/AccessRulesTest.java`, `microservices/usuario-service/src/test/java/br/ufpi/multaja/usuario/UsuarioApiIT.java` |
+| RF-P02 | Lista as notificações das próprias unidades (unidade, tipo, data, descrição, status); a notificação de outro proprietário responde 404 | `GET /api/notificacoes/minhas`, `GET /api/notificacoes/{id}` | `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/controller/NotificacaoController.java`, `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/service/NotificacaoService.java` | `frontend/src/pages/OwnerHome.jsx`, `frontend/src/pages/OwnerNotificationDetail.jsx` | `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/service/NotificacaoServiceTest.java`, `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/NotificacaoApiIT.java` |
+| RF-P03 | Contesta uma notificação Pendente dentro de 5 dias corridos do registro, com texto livre e no máximo uma contestação por notificação; a notificação passa a Contestada e a contestação a Aguardando análise | `POST /api/contestacoes` | `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/service/ContestacaoService.java`, `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/client/NotificacaoGateway.java`, `microservices/notificacao-service/src/main/java/br/ufpi/multaja/notificacao/service/PrazoContestacao.java` | `frontend/src/pages/OwnerNotificationDetail.jsx` | `microservices/notificacao-service/src/test/java/br/ufpi/multaja/notificacao/service/PrazoContestacaoTest.java`, `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/service/ContestacaoServiceTest.java`, `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/ContestacaoRollbackIT.java` |
+| RF-P04 | Vê na notificação o status da contestação e, depois da análise, o resultado (Aceita ou Rejeitada) e a justificativa do administrador | `GET /api/contestacoes/notificacao/{id}` | `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/controller/ContestacaoController.java`, `microservices/contestacao-service/src/main/java/br/ufpi/multaja/contestacao/service/ContestacaoService.java` | `frontend/src/pages/OwnerNotificationDetail.jsx`, `frontend/src/components/ContestacaoBlock.jsx` | `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/controller/ContestacaoWebTest.java`, `microservices/contestacao-service/src/test/java/br/ufpi/multaja/contestacao/ContestacaoApiIT.java` |
+
+## Desenvolvimento local
+
+```bash
+npm --prefix frontend run dev
+```
+
+O servidor Vite (http://localhost:5173) faz proxy de `/api` para `http://localhost:8080`; use `GATEWAY_URL=http://localhost:18080` para outro destino.
+
+### Overlay de debug (opcional)
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.debug.yml up -d
+```
+
+Publica portas dos serviços (8081-8083) e bancos (5433-5435) apenas em `127.0.0.1`. **Atenção:** isso contorna o gateway (qualquer processo local pode forjar os cabeçalhos de identidade) e é somente para depuração local; não use na demonstração nem na avaliação.
+
+## Segredos de desenvolvimento
+
+O segredo JWT padrão (em `docker-compose.yml` e `.env.example`) e as senhas dos bancos são valores públicos de demonstração. Para qualquer implantação real, sobrescreva-os via `.env` (copie `.env.example`); o arquivo `.env` é ignorado pelo git.
