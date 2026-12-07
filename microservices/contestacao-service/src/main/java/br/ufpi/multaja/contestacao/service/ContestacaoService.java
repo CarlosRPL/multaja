@@ -21,8 +21,12 @@ import org.springframework.transaction.annotation.Transactional;
  * the transaction rolls back and nothing persists, so a refused or unreachable dependency never leaves a dispute
  * behind. Every exception involved is unchecked, which is what makes Spring roll back.
  * <p>
- * Residual risk (documented, not solved): if notificacao-service applies the change but the response or the local
- * commit is lost, the notification is CONTESTADA with no dispute row and a retry gets 409. No saga is added.
+ * Lost-response recovery: if notificacao-service applies the change but the response (or the local commit) is lost,
+ * the notification is CONTESTADA with no dispute row. notificacao-service filters by the snapshot owner before it
+ * checks the status, so its 409 "already contested" for this caller proves the caller owns the notification; and this
+ * transaction has just verified that no dispute row exists (concurrent duplicates block on the UNIQUE index and never
+ * reach the remote call). That combination can only be an earlier attempt whose response was lost, so it is treated
+ * as an already-applied transition and the local insert is kept, healing the orphan on the owner's retry. No saga.
  */
 @Service
 public class ContestacaoService {
@@ -54,7 +58,14 @@ public class ContestacaoService {
             // UNIQUE(notificacao_id) lost a race. The transaction is rollback-only now: throw, never continue.
             throw new ConflictException(MSG_JA_CONTESTADA);
         }
-        gateway.contestar(notificacaoId, proprietarioId); // LAST: any exception rolls the insert back
+        try {
+            gateway.contestar(notificacaoId, proprietarioId); // LAST: any exception rolls the insert back
+        } catch (ConflictException e) {
+            if (!MSG_JA_CONTESTADA.equals(e.getMessage())) {
+                throw e;
+            }
+            // Orphan: already CONTESTADA remotely by an earlier attempt whose response was lost. Keep our insert.
+        }
         return toDto(contestacao);
     }
 

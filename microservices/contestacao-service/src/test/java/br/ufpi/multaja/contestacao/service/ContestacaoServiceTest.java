@@ -111,6 +111,31 @@ class ContestacaoServiceTest {
     }
 
     @Test
+    void aRemoteAlreadyContestedWithNoLocalDisputeIsALostResponseAndTheInsertIsKept() {
+        when(repository.findByNotificacaoId(7L)).thenReturn(Optional.empty());
+        when(repository.saveAndFlush(any(Contestacao.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new ConflictException(JA_CONTESTADA)).when(gateway).contestar(7L, 2L);
+
+        ContestacaoDto dto = service.contestar(7L, "Texto", 2L);
+
+        verify(repository).saveAndFlush(any(Contestacao.class));
+        assertThat(dto.status()).isEqualTo(StatusContestacao.AGUARDANDO_ANALISE);
+        assertThat(dto.notificacaoId()).isEqualTo(7L);
+        assertThat(dto.proprietarioId()).isEqualTo(2L);
+    }
+
+    @Test
+    void anotherRemoteConflictStillRollsBackTheInsert() {
+        when(repository.findByNotificacaoId(7L)).thenReturn(Optional.empty());
+        when(repository.saveAndFlush(any(Contestacao.class))).thenAnswer(inv -> inv.getArgument(0));
+        doThrow(new ConflictException("Esta notificação está encerrada.")).when(gateway).contestar(7L, 2L);
+
+        assertThatThrownBy(() -> service.contestar(7L, "Texto", 2L))
+                .isInstanceOf(ConflictException.class)
+                .hasMessage("Esta notificação está encerrada.");
+    }
+
+    @Test
     void anOutageOfTheRemotePropagatesAndIsNeverSwallowed() {
         when(repository.findByNotificacaoId(7L)).thenReturn(Optional.empty());
         when(repository.saveAndFlush(any(Contestacao.class))).thenAnswer(inv -> inv.getArgument(0));
