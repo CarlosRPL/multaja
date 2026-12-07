@@ -6,5 +6,8 @@ dependencies {
     compileOnly 'org.springframework:spring-web'
     compileOnly 'org.springframework:spring-webmvc'
     compileOnly 'jakarta.servlet:jakarta.servlet-api'
+    // OpenAPI model types for OpenApiConfig only. Each service brings the runtime dependency itself;
+    // the gateway never depends on this module.
+    compileOnly 'org.springdoc:springdoc-openapi-starter-webmvc-ui:2.10.1'
     compileOnly 'org.slf4j:slf4j-api'   // provided by every service through spring-boot-starter-logging
 }

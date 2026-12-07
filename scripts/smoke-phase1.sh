@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Phase 1 smoke test: checks ROADMAP success criteria 1-5 through the web origin (nginx -> gateway).
 # Usage: bash scripts/smoke-phase1.sh        (GATEWAY_PORT defaults to 8080)
+# Targets the Compose project of the current directory; export COMPOSE_PROJECT_NAME for a stack started with -p (used by scripts/verify-fresh-clone.sh)
 set -uo pipefail
 
 cd "$(dirname "$0")/.."
@@ -30,7 +31,7 @@ echo "== SC1: stack, health and published ports =="
 PS=$(docker compose ps --format '{{.Service}} {{.Health}}')
 check "9 services listed" expect_eq "$(echo "$PS" | wc -l | tr -d ' ')" "9"
 check "all services healthy" expect_eq "$(echo "$PS" | grep -c ' healthy$')" "9"
-PORTS=$(docker ps --filter label=com.docker.compose.project=multaja --format '{{.Ports}}' | tr ',' '\n' | grep -o '[0-9.]*:[0-9]*->' | sed 's/->//; s/^.*://' | sort -un | tr '\n' ' ')
+PORTS=$(docker ps --filter label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:-multaja} --format '{{.Ports}}' | tr ',' '\n' | grep -o '[0-9.]*:[0-9]*->' | sed 's/->//; s/^.*://' | sort -un | tr '\n' ' ')
 check "published host ports are exactly 3000, ${GW_PORT}, 8761" expect_eq "$PORTS" "$(printf '%s\n' 3000 "$GW_PORT" 8761 | sort -un | tr '\n' ' ')"
 check "eureka dashboard bound to 127.0.0.1:8761" expect_eq "$(docker compose port eureka-server 8761)" "127.0.0.1:8761"
 check "usuario-service port 8081 unreachable from host" expect_eq "$(code --max-time 3 http://localhost:8081/actuator/health)" "000"
@@ -46,7 +47,7 @@ a=[x for x in d if x["name"]==sys.argv[1]]
 sys.exit(0 if a and any(i["status"]=="UP" for i in a[0]["instance"]) else 1)' "$app" "$APPS"
 done
 YML=spring-cloud/gateway/src/main/resources/application.yml
-check "gateway has exactly 3 lb:// routes" expect_eq "$(grep -cE '^\s+uri: lb://' "$YML")" "3"
+check "gateway has exactly 6 lb:// routes (3 API + 3 docs)" expect_eq "$(grep -cE '^\s+uri: lb://' "$YML")" "6"
 check "gateway has no http:// route URI" expect_eq "$(grep -cE '^\s+uri: https?://' "$YML")" "0"
 
 echo "== SC3: login through the web origin =="

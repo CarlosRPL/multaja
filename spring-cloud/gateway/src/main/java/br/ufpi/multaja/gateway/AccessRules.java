@@ -31,9 +31,15 @@ public final class AccessRules {
         return new Rule(m, P.parse(pattern), Set.of(roles));
     }
 
-    /** Public (no token needed). */
+    /**
+     * Public (no token needed): the login plus the three exact doc GETs proxied to the services. The springdoc UI
+     * paths need no row (served before routing). Never add a wildcard doc row.
+     */
     private static final List<Rule> PUBLIC = List.of(
-            rule(HttpMethod.POST, "/api/auth/login"));
+            rule(HttpMethod.POST, "/api/auth/login"),
+            rule(HttpMethod.GET, "/v3/api-docs/usuario"),
+            rule(HttpMethod.GET, "/v3/api-docs/notificacao"),
+            rule(HttpMethod.GET, "/v3/api-docs/contestacao"));
 
     /** Phase-1 table; Phases 2-3 append rows here (more specific rows first). */
     private static final List<Rule> PROTECTED = List.of(

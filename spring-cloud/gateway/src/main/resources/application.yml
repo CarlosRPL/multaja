@@ -20,6 +20,37 @@ spring:
               uri: lb://contestacao-service
               predicates:
                 - Path=/api/contestacoes/**
+            # API docs: each service document is proxied (and only that path is public, see AccessRules)
+            - id: docs-usuario
+              uri: lb://usuario-service
+              predicates:
+                - Path=/v3/api-docs/usuario
+              filters:
+                - SetPath=/v3/api-docs
+            - id: docs-notificacao
+              uri: lb://notificacao-service
+              predicates:
+                - Path=/v3/api-docs/notificacao
+              filters:
+                - SetPath=/v3/api-docs
+            - id: docs-contestacao
+              uri: lb://contestacao-service
+              predicates:
+                - Path=/v3/api-docs/contestacao
+              filters:
+                - SetPath=/v3/api-docs
+
+# Swagger UI aggregator. springdoc's own UI/static/config endpoints are handled before gateway routing and never
+# reach JwtAuthGlobalFilter. Do not disable the gateway's own api-docs: that also disables the UI.
+springdoc:
+  swagger-ui:
+    urls:
+      - name: usuario-service
+        url: /v3/api-docs/usuario
+      - name: notificacao-service
+        url: /v3/api-docs/notificacao
+      - name: contestacao-service
+        url: /v3/api-docs/contestacao
 
 app.jwt.secret: ${JWT_SECRET:multaja-dev-secret-change-me-0123456789abcdef}
 

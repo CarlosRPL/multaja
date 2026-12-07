@@ -3,6 +3,7 @@ package br.ufpi.multaja.gateway;
 import static br.ufpi.multaja.gateway.AccessRules.ADMIN;
 import static br.ufpi.multaja.gateway.AccessRules.PROPRIETARIO;
 import static br.ufpi.multaja.gateway.AccessRules.allowed;
+import static br.ufpi.multaja.gateway.AccessRules.isPublic;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Test;
@@ -110,6 +111,28 @@ class AccessRulesTest {
             assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/anular", role)).as("anular " + role).isFalse();
             assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/aceitar/", role)).as("trailing slash " + role).isFalse();
             assertThat(allowed(HttpMethod.POST, "/api/contestacoes/5/rejeitar/", role)).as("trailing slash rejeitar " + role).isFalse();
+        }
+    }
+
+    @Test
+    void theThreeServiceDocsAreTheOnlyNewPublicRows() {
+        for (String svc : new String[] {"usuario", "notificacao", "contestacao"}) {
+            assertThat(isPublic(HttpMethod.GET, "/v3/api-docs/" + svc)).as("GET doc " + svc).isTrue();
+        }
+        assertThat(isPublic(HttpMethod.POST, "/api/auth/login")).isTrue();
+        assertThat(isPublic(HttpMethod.POST, "/v3/api-docs/usuario")).isFalse();
+        assertThat(isPublic(HttpMethod.GET, "/v3/api-docs")).isFalse();
+        assertThat(isPublic(HttpMethod.GET, "/v3/api-docs/usuario/x")).isFalse();
+        assertThat(isPublic(HttpMethod.GET, "/v3/api-docs/swagger-config")).isFalse();
+        assertThat(isPublic(HttpMethod.GET, "/internal/unidades/1")).isFalse();
+        assertThat(isPublic(HttpMethod.GET, "/actuator/circuitbreakers")).isFalse();
+        assertThat(isPublic(HttpMethod.GET, "/api/notificacoes")).isFalse();
+    }
+
+    @Test
+    void docPathsAreNotRoleRows() {
+        for (String role : new String[] {ADMIN, PROPRIETARIO}) {
+            assertThat(allowed(HttpMethod.GET, "/v3/api-docs/usuario", role)).as("doc " + role).isFalse();
         }
     }
 }
