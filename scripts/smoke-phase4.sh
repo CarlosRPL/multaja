@@ -21,8 +21,6 @@ expect_eq() { [ "$1" = "$2" ]; }
 pyok() { python3 -c 'import sys,json
 d=json.loads(sys.argv[1])
 sys.exit(0 if eval(sys.argv[2]) else 1)' "$1" "$2"; }
-# not2xx <code>: true unless the status is 2xx
-not2xx() { case "$1" in 2??) return 1 ;; *) return 0 ;; esac; }
 
 echo "== Readiness =="
 READY=0
@@ -75,16 +73,19 @@ done
 
 echo "== Default-deny intact =="
 check "POST /v3/api-docs/usuario -> 401" expect_eq "$(code -X POST "$GW/v3/api-docs/usuario")" "401"
-check "GET /v3/api-docs/notificacao/extra is not 200" bash -c '[ "$(curl -s -o /dev/null -w "%{http_code}" "$1/v3/api-docs/notificacao/extra")" != 200 ]' _ "$GW"
+check "GET /v3/api-docs/notificacao/extra -> 404 or 401" bash -c 'c=$(curl -s -o /dev/null -w "%{http_code}" "$1/v3/api-docs/notificacao/extra"); [ "$c" = 404 ] || [ "$c" = 401 ]' _ "$GW"
 GWDOC=$(curl -s "$GW/v3/api-docs")
 check "gateway's own /v3/api-docs lists no paths" pyok "${GWDOC:-null}" "not (d or {}).get('paths')"
-check "GET /internal/unidades/1 without a token is not 2xx" not2xx "$(code "$GW/internal/unidades/1")"
+check "GET /internal/unidades/1 without a token -> 404 (no gateway route)" expect_eq "$(code "$GW/internal/unidades/1")" "404"
 LOGIN=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"email":"admin@multaja.com","senha":"admin123"}' "$GW/api/auth/login")
 ADMIN=$(python3 -c 'import sys,json; print((json.loads(sys.argv[1]) or {}).get("token",""))' "${LOGIN:-null}" 2>/dev/null)
-check "GET /internal/unidades/1 with an admin token is not 2xx" not2xx "$(code -H "Authorization: Bearer $ADMIN" "$GW/internal/unidades/1")"
+check "admin login through the gateway -> non-empty token (needed by the checks below)" test -n "$ADMIN"
+# admin_code <path>: HTTP status of a GET with the admin token; prints nothing useful (and fails the check) without a token
+admin_code() { [ -n "$ADMIN" ] && code -H "Authorization: Bearer $ADMIN" "$GW$1"; }
+check "GET /internal/unidades/1 with an admin token -> 404 (no gateway route)" expect_eq "$(admin_code /internal/unidades/1)" "404"
 check "GET /api/notificacoes without a token -> 401" expect_eq "$(code "$GW/api/notificacoes")" "401"
-check "GET /actuator/circuitbreakers is not 200" bash -c '[ "$(curl -s -o /dev/null -w "%{http_code}" "$1/actuator/circuitbreakers")" != 200 ]' _ "$GW"
-check "GET /actuator/env is not 200" bash -c '[ "$(curl -s -o /dev/null -w "%{http_code}" "$1/actuator/env")" != 200 ]' _ "$GW"
+check "GET /actuator/circuitbreakers with an admin token -> 404" expect_eq "$(admin_code /actuator/circuitbreakers)" "404"
+check "GET /actuator/env with an admin token -> 404" expect_eq "$(admin_code /actuator/env)" "404"
 
 echo "== Auth still works =="
 check "admin login through the gateway -> token issued" test -n "$ADMIN"
