@@ -17,6 +17,9 @@ spring:
       connect-timeout: 2000
       read-timeout: 3000
 
+# Keeps the unauthenticated /internal/** endpoints out of the public OpenAPI document.
+springdoc.paths-to-match: /api/**
+
 # Eureka client: demo settings (fast registry refresh / lease expiry), NOT production values
 eureka:
   client:
