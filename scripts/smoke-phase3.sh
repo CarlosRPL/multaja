@@ -6,7 +6,8 @@
 #                 then starts it again and asserts recovery. It acts on the Compose project of the current directory;
 #                 export COMPOSE_PROJECT_NAME to target a stack that was started with -p.
 # Idempotent: every run creates its own notifications for Joao (unit 1) and reads seeded rows only through terminal states.
-# GATEWAY_PORT is not used here: every call goes through http://localhost:3000/api, the same path the browser uses.
+# Every call goes through http://localhost:3000/api (the path the browser uses), except the /internal/** isolation
+# check, which hits the gateway directly on GATEWAY_PORT (default 8080).
 # Tokens stay in shell variables and are never echoed.
 set -uo pipefail
 
@@ -195,8 +196,16 @@ check "Joao submit with exactly 2000 characters -> 201" expect_eq "$(submit "$JO
 D2=$(json id < build/smoke3-d2.json 2>/dev/null || echo 0)
 check "N2 dispute has an id" test "$D2" -gt 0
 check "admin POST /notificacoes/N1/contestar -> 403" expect_eq "$(code -X POST -H "Authorization: Bearer $ADMIN" "$API/notificacoes/$N1/contestar")" "403"
-INTERNAL=$(code -X POST "$WEB/internal/notificacoes/$N1/contestar")
-check "POST /internal/notificacoes/N1/contestar through the web origin is not 2xx" test "$INTERNAL" -lt 200 -o "$INTERNAL" -ge 300
+# /internal/** must be unreachable through the gateway itself (nginx on :3000 only proxies /api/, so it proves nothing).
+# Hit the published gateway port directly. No route matches /internal/**, and Spring Cloud Gateway does not run its global
+# filters (401/403) for an unrouted path, so the observed denial is a gateway 404. 401/403 would appear if a route or
+# rule were ever added. Anything else (2xx, 3xx, 5xx, 000 = gateway unreachable) means the isolation is not proven.
+GW="http://localhost:${GATEWAY_PORT:-8080}"
+internal_denied() { case "$1" in 401|403|404) return 0 ;; *) return 1 ;; esac; }
+INTERNAL_ADMIN=$(code -X POST -H "Authorization: Bearer $ADMIN" "$GW/internal/notificacoes/$N1/contestar")
+check "gateway denies POST /internal/** for ADMIN (401/403/404, got $INTERNAL_ADMIN)" internal_denied "$INTERNAL_ADMIN"
+INTERNAL_ANON=$(code -X POST "$GW/internal/notificacoes/$N1/contestar")
+check "gateway denies POST /internal/** without a token (401/403/404, got $INTERNAL_ANON)" internal_denied "$INTERNAL_ANON"
 
 echo "== SC2: admin analyzes =="
 A_N1=$(get "$ADMIN" "/notificacoes/$N1")
