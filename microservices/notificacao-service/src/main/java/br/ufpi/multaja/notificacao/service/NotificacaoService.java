@@ -90,12 +90,14 @@ public class NotificacaoService {
             n.marcarContestada(); // dirty checking writes it at commit
             return;
         }
-        switch (motivo) {
-            case JA_CONTESTADA -> throw new ConflictException("Esta notificação já foi contestada.");
-            case ENCERRADA -> throw new ConflictException("Esta notificação está encerrada.");
-            case PRAZO_ENCERRADO -> throw new UnprocessableEntityException("O prazo para contestar terminou em "
+        // Switch EXPRESSION: the compiler enforces exhaustiveness, so a new MotivoBloqueio constant cannot fall
+        // through and answer 204 without having moved the notification to CONTESTADA.
+        throw switch (motivo) {
+            case JA_CONTESTADA -> new ConflictException("Esta notificação já foi contestada.");
+            case ENCERRADA -> new ConflictException("Esta notificação está encerrada.");
+            case PRAZO_ENCERRADO -> new UnprocessableEntityException("O prazo para contestar terminou em "
                     + PrazoContestacao.limite(n.getDataRegistro(), clock.getZone()).format(DD_MM_YYYY) + ".");
-        }
+        };
     }
 
     /** Idempotent: ENCERRADA is a no-op, so a retry after a lost response heals. PENDENTE has no dispute to close. */
