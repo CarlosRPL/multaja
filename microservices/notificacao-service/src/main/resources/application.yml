@@ -42,5 +42,7 @@ resilience4j.circuitbreaker.instances.usuario:
     - feign.FeignException$FeignClientException
 
 management:
-  endpoints.web.exposure.include: health
+  # circuitbreakers is read only from inside the Compose network (the service port is unpublished and the gateway
+  # has no /actuator route), for scripts/demo-resiliencia.sh and the README.
+  endpoints.web.exposure.include: health,circuitbreakers
   endpoint.health.show-details: never
