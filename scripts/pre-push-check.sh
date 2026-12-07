@@ -28,15 +28,45 @@ no_secret_in_history() {
   hits=$(git grep -nIE "$PAT" $(git rev-list master) -- . | cut -d: -f2,3 | sort -u)
   [ -z "$hits" ] || { echo "$hits" >&2; return 1; }
 }
+# Forbidden file types and env files. core.quotePath=false is essential: with git's default quoting a
+# non-ASCII name is printed as "...\303\247....pdf" (trailing quote), and a "\.pdf$" test would silently miss it.
+FORBIDDEN_RE='\.(pdf|docx|pem|key|p12|jks)$|(^|/)\.env(\.[^/]*)?$'
+ENV_EXAMPLE_RE='(^|/)\.env\.example$'
+filter_forbidden() { grep -iE "$FORBIDDEN_RE" | grep -ivE "$ENV_EXAMPLE_RE"; }
 no_tracked_forbidden() {
   local hits
-  hits=$(git ls-files | grep -E '\.(pdf|docx|pem|key|p12|jks)$|(^|/)\.env$')
+  hits=$(git -c core.quotePath=false ls-files | filter_forbidden)
   [ -z "$hits" ] || { echo "$hits" >&2; return 1; }
 }
 no_forbidden_in_history() {
   local hits
-  hits=$(git log master --name-only --format= | grep -iE '\.(pdf|docx|pem|key|p12|jks)$|(^|/)\.env$' | sort -u)
+  hits=$(git -c core.quotePath=false log master --name-only --format= | filter_forbidden | sort -u)
   [ -z "$hits" ] || { echo "$hits" >&2; return 1; }
+}
+# Only these tracked paths may start with "." (any path component). This keeps local tool/planning
+# directories out of the public repository without having to name them here.
+DOT_ALLOWLIST='^(\.dockerignore|\.env\.example|\.gitignore|frontend/\.dockerignore)$'
+only_allowlisted_dotpaths() {
+  local hits
+  hits=$(git -c core.quotePath=false ls-files | grep -E '(^|/)\.' | grep -vE "$DOT_ALLOWLIST")
+  [ -z "$hits" ] || { echo "$hits" >&2; return 1; }
+}
+# Extra forbidden patterns (one ERE per line, '#' comments allowed) live in an UNTRACKED local file so the
+# patterns themselves are never published. Only categories and file paths are printed, never the pattern.
+LOCAL_FORBIDDEN="$(git rev-parse --git-path info/pre-push-forbidden)"
+local_pats() { grep -vE '^[[:space:]]*(#|$)' "$LOCAL_FORBIDDEN"; }
+no_local_forbidden() {
+  local rc bad=0 hits
+  # git/grep exit codes: 0 = match found (violation), 1 = no match (ok), >1 = error (treated as failure)
+  git log master --format=%B | grep -iE -f <(local_pats) >/dev/null; rc=$?
+  [ "$rc" -eq 1 ] || { echo "forbidden pattern found in master's commit messages (or invalid pattern file)" >&2; bad=1; }
+  git log master --format='%an%n%ae%n%cn%n%ce' | grep -iE -f <(local_pats) >/dev/null; rc=$?
+  [ "$rc" -eq 1 ] || { echo "forbidden pattern found in author/committer names or e-mails (or invalid pattern file)" >&2; bad=1; }
+  git -c core.quotePath=false ls-files | grep -iE -f <(local_pats) >/dev/null; rc=$?
+  [ "$rc" -eq 1 ] || { echo "forbidden pattern found in a tracked file path (or invalid pattern file)" >&2; bad=1; }
+  hits=$(git -c core.quotePath=false grep -lIiE -f <(local_pats) -- . 2>/dev/null)
+  [ -z "$hits" ] || { echo "forbidden pattern found in tracked file contents:" >&2; echo "$hits" >&2; bad=1; }
+  [ "$bad" -eq 0 ]
 }
 ignored_samples() { git check-ignore -q ref.pdf && git check-ignore -q ref.docx && git check-ignore -q .env; }
 no_trailer_or_ai_mention() {
@@ -86,11 +116,17 @@ check "current branch is master" on_master
 check "working tree is clean" tree_clean
 check "no secret-shaped string in the tracked tree" no_secret_in_tree
 check "no secret-shaped string in master's history" no_secret_in_history
-check "no pdf/docx/key/.env file tracked" no_tracked_forbidden
+check "no pdf/docx/key/.env file tracked (.env.example is allowed)" no_tracked_forbidden
 check "no pdf/docx/key/.env file ever committed on master" no_forbidden_in_history
+check "only allowlisted tracked paths start with a dot" only_allowlisted_dotpaths
 check ".gitignore ignores *.pdf, *.docx and .env" ignored_samples
 check "no Co-Authored-By trailer in master's commit messages" no_trailer_or_ai_mention
 check "no noreply author/committer e-mail on master" no_ai_email
+if [ -f "$LOCAL_FORBIDDEN" ]; then
+  check "no local forbidden pattern in history or tracked tree (patterns from untracked info/pre-push-forbidden)" no_local_forbidden
+else
+  echo "SKIP: local forbidden patterns (no untracked file at $LOCAL_FORBIDDEN)"
+fi
 check "Postman bearer values are placeholders" postman_placeholders
 check "remote is absent or origin = $EXPECTED_ORIGIN" remote_ok
 
