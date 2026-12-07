@@ -270,6 +270,21 @@ bash scripts/verify-fresh-seed.sh
 
 O `verify-fresh-seed.sh` prova o seed num projeto Compose descartável (`multaja-fresh`, volumes vazios) sem apagar os seus volumes: ele para a stack atual (contêineres parados, volumes mantidos), sobe o projeto descartável, confere os dados, remove somente esse projeto e religa a stack original. Leva alguns minutos e usa a mesma porta do gateway.
 
+### Verificação de entrega
+
+Dois scripts conferem o repositório publicado no GitHub (`https://github.com/CarlosRPL/multaja`):
+
+```bash
+bash scripts/pre-push-check.sh                  # portão antes de publicar; termina com PRE-PUSH CHECK: ALL CHECKS PASSED
+bash scripts/verify-fresh-clone.sh --rapido     # clone do GitHub: higiene, docker compose config e ./gradlew build -x test
+bash scripts/verify-fresh-clone.sh              # modo completo, termina com FRESH CLONE: ALL CHECKS PASSED
+bash scripts/verify-fresh-clone.sh [--rapido] [url]   # url opcional (padrão: o repositório acima)
+```
+
+- `scripts/pre-push-check.sh` só lê (sem rede): confere que a branch é `master` e a árvore está limpa, que não há segredo (chaves privadas, tokens, JWTs) na árvore nem no histórico, que nenhum PDF, DOCX, `.env` ou chave está versionado, que `*.pdf`, `*.docx` e `.env` continuam ignorados, que os commits não têm trailer `Co-Authored-By` nem menção a assistente, que o Postman só usa tokens-modelo e que o `origin` é o repositório esperado. Qualquer linha `FAIL:` significa: não publique. Publicação posterior: `bash scripts/pre-push-check.sh && git push origin master` (somente `master`).
+- `scripts/verify-fresh-clone.sh --rapido` clona o GitHub num diretório temporário e confere que o clone é igual à `master` local, que não traz PDF/DOCX/`.env`, que `gradlew` e os scripts são executáveis, que o `docker compose config` é válido e que `./gradlew build -x test` compila. Não toca em nenhum contêiner.
+- O modo completo roda também `./gradlew build` com todos os testes (testes de integração incluídos, nenhum ignorado), **para a sua stack atual** (contêineres parados, volumes mantidos), sobe o clone como o projeto descartável `multaja-fresh-clone` com `up --build` e executa os scripts do próprio clone (`smoke-phase1`, `smoke-phase3 --fresh`, `smoke-phase4`, `run-postman`, `demo-resiliencia`). No fim remove somente esse projeto e religa a sua stack, mesmo em caso de falha, e confere que as contagens de linhas dos seus bancos não mudaram. Os volumes da sua stack nunca são apagados. Precisa de espaço em disco para uma segunda build das imagens e leva vários minutos; os logs ficam em `build/fresh-clone-*.log`.
+
 ## Demonstração de resiliência
 
 Mostra o circuit breaker (Resilience4j) do `contestacao-service` protegendo a chamada Feign ao `notificacao-service`:
