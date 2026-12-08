@@ -11,7 +11,7 @@ export default function NotificationCards({ items }) {
       {items.map((n) => (
         <article
           key={n.id}
-          className="relative rounded-lg border border-line bg-panel p-4 hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent"
+          className="relative rounded-lg border border-line bg-panel p-4 hover:bg-panel-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-link"
         >
           <div className="flex items-start justify-between gap-2">
             <h2 className="text-xl leading-[1.2] font-semibold break-words">

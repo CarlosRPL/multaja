@@ -6,7 +6,7 @@ import StatusBadge from './StatusBadge.jsx'
 export default function OwnerNotificationCard({ notificacao }) {
   const { id, tipoInfracaoNome, status, unidadeCodigo, dataOcorrencia, descricao } = notificacao
   return (
-    <article className="relative rounded-lg border border-line bg-panel p-4 hover:bg-surface has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-accent sm:p-6">
+    <article className="relative rounded-lg border border-line bg-panel p-4 hover:bg-panel-hover has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-link sm:p-6">
       <div className="flex items-start justify-between gap-2">
         <h2 className="text-xl leading-[1.2] font-semibold break-words">
           <Link

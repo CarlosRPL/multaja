@@ -3,7 +3,7 @@ import { formatDate, formatDateTime, statusLabel } from '../lib/notificacao.js'
 import OpenDisputeFlag from './OpenDisputeFlag.jsx'
 import StatusBadge from './StatusBadge.jsx'
 
-const TH = 'px-4 py-2 text-left text-sm font-semibold bg-surface border-b border-line'
+const TH = 'px-4 py-2 text-left text-sm font-semibold uppercase tracking-wider bg-inset text-ink-muted border-b border-line'
 const TD = 'px-4 py-4 align-top break-words'
 
 // Plain React text only (auto-escaped). The Unidade link is the keyboard/screen-reader path to the detail;
@@ -29,7 +29,7 @@ export default function NotificationTable({ items }) {
           {items.map((n) => (
             <tr
               key={n.id}
-              className="cursor-pointer border-b border-line last:border-b-0 hover:bg-surface"
+              className="cursor-pointer border-b border-line last:border-b-0 hover:bg-panel-hover"
               onClick={(e) => {
                 if (e.target.closest('a')) return
                 open(n.id)
