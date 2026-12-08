@@ -1,4 +1,4 @@
-const BASE = 'rounded-md border p-3 text-base'
+const BASE = 'rounded-md border border-l-4 p-3 text-base text-ink'
 
 // `ref` and the rest props (tabIndex, id, aria-*) reach the root div, so a page can move focus to a message.
 export default function Alert({ variant = 'danger', className = '', children, ref, ...rest }) {
@@ -8,7 +8,7 @@ export default function Alert({ variant = 'danger', className = '', children, re
         role="status"
         ref={ref}
         {...rest}
-        className={`${BASE} border-[#075985] bg-[#E0F2FE] text-[#075985] ${className}`}
+        className={`${BASE} border-link bg-info-bg ${className}`}
       >
         {children}
       </div>
@@ -20,7 +20,7 @@ export default function Alert({ variant = 'danger', className = '', children, re
         role="status"
         ref={ref}
         {...rest}
-        className={`${BASE} border-[#166534] bg-[#DCFCE7] text-[#166534] ${className}`}
+        className={`${BASE} border-accent bg-success-bg ${className}`}
       >
         {children}
       </div>
@@ -31,7 +31,7 @@ export default function Alert({ variant = 'danger', className = '', children, re
       role="alert"
       ref={ref}
       {...rest}
-      className={`${BASE} border-danger bg-danger-bg text-danger-ink ${className}`}
+      className={`${BASE} border-danger bg-danger-bg ${className}`}
     >
       {children}
     </div>

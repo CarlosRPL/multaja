@@ -9,9 +9,9 @@ export default function AppShell() {
   if (!usuario) return <Outlet />
   return (
     <>
-      <header className="h-16 border-b border-line bg-panel">
+      <header className="h-16 border-b border-line bg-inset">
         <div className="mx-auto flex h-full max-w-[960px] items-center justify-between gap-2 px-4 sm:px-6">
-          <Link to={usuario ? homeFor(usuario.perfil) : '/login'} className="text-xl font-semibold text-accent">
+          <Link to={usuario ? homeFor(usuario.perfil) : '/login'} className="font-serif text-xl font-semibold text-ink-strong hover:text-accent">
             MultaJá
           </Link>
           <div className="flex min-w-0 items-center gap-2">
