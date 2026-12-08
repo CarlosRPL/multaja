@@ -23,8 +23,8 @@ export default function TextAreaField({
         maxLength={maxLength}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={describedBy || undefined}
-        className={`min-h-[120px] w-full resize-y rounded-[6px] border bg-panel px-3 py-2 text-base disabled:cursor-not-allowed disabled:opacity-60 ${
-          error ? 'border-danger' : 'border-line'
+        className={`min-h-[120px] w-full resize-y rounded-md border bg-inset px-3 py-2 text-base text-ink placeholder:text-placeholder disabled:cursor-not-allowed disabled:opacity-60 ${
+          error ? 'border-danger' : 'border-line-strong focus:border-link'
         }`}
         {...rest}
       />

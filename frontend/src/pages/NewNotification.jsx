@@ -116,7 +116,7 @@ export default function NewNotification() {
 
   return (
     <>
-      <Link to={backTo} className="text-accent hover:underline focus:underline">
+      <Link to={backTo} className="text-link hover:underline focus:underline">
         Voltar para notificações
       </Link>
       <h1 className="mt-4 text-xl leading-[1.2] font-semibold">Nova notificação</h1>
