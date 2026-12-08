@@ -10,8 +10,8 @@ export default function TextField({ id, label, error, ref, className = '', ...re
         ref={ref}
         aria-invalid={error ? 'true' : undefined}
         aria-describedby={error ? errorId : undefined}
-        className={`min-h-11 w-full rounded-[6px] border bg-panel px-3 text-base disabled:cursor-not-allowed disabled:opacity-60 ${
-          error ? 'border-danger' : 'border-line'
+        className={`min-h-11 w-full rounded-md border bg-inset px-3 text-base text-ink placeholder:text-placeholder disabled:cursor-not-allowed disabled:opacity-60 ${
+          error ? 'border-danger' : 'border-line-strong focus:border-link'
         }`}
         {...rest}
       />

@@ -80,7 +80,7 @@ export default function Login() {
 
   return (
     <main className="flex min-h-screen justify-center pt-16 sm:items-center sm:pt-0">
-      <div className="h-fit w-[calc(100%-32px)] max-w-[400px] rounded-lg border border-line bg-panel p-6 shadow-sm">
+      <div className="h-fit w-[calc(100%-32px)] max-w-[400px] rounded-lg border border-line bg-panel p-6">
         <h1 className="text-[28px] leading-[1.2] font-semibold">MultaJá</h1>
         <p className="text-ink-muted">Acesse sua conta para continuar</p>
         {showExpired ? (
