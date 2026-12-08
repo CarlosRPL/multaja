@@ -101,7 +101,7 @@ export default function OwnerNotificationDetail() {
 
   return (
     <>
-      <Link to="/proprietario" className="text-accent hover:underline focus-visible:underline">
+      <Link to="/proprietario" className="text-link hover:underline focus-visible:underline">
         Voltar para minhas notificações
       </Link>
       <h1 className="mt-4 text-xl leading-[1.2] font-semibold">Detalhes da notificação</h1>

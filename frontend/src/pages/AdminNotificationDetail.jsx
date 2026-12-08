@@ -156,7 +156,7 @@ export default function AdminNotificationDetail() {
         <form
           onSubmit={confirmar}
           noValidate
-          className="flex flex-col gap-4 rounded-md border border-line bg-surface p-4"
+          className="flex flex-col gap-4 rounded-md border border-line bg-inset p-4"
         >
           <p className="text-base">{config.frase}</p>
           {erroPainel ? <Alert>{erroPainel}</Alert> : null}
@@ -215,7 +215,7 @@ export default function AdminNotificationDetail() {
 
   return (
     <>
-      <Link to={backTo} className="text-accent hover:underline focus-visible:underline">
+      <Link to={backTo} className="text-link hover:underline focus-visible:underline">
         Voltar para notificações
       </Link>
       <h1 className="mt-4 text-xl leading-[1.2] font-semibold">Detalhes da notificação</h1>
